@@ -169,7 +169,7 @@ function viewAppr(){
         const hist=(c.history||[]).concat([{at:nowIso(),by:S.me.name,action:kind,...(cm.trim()?{comment:cm.trim()}:{}),...(self&&kind==="approved"?{self:true}:{})}]);
         const n={...c,status:kind,history:hist,...(kind==="approved"?{categoryId:catSel,modelId:modSel,approvedBy:S.me.name,approvedAt:nowIso(),flags:f.map(x=>x.code)}:{})};
         await saveClaim(n); await logAct(kind,n,(self&&kind==="approved"?"SELF-APPROVED · ":"")+cm.trim());
-        toast(kind==="approved"?"Approved and locked.":kind==="returned"?"Returned to the employee.":"Rejected.");
+        toast(kind==="approved"?"Approved and locked.":kind==="returned"?"Returned to the employee.":"Rejected."); if(S.cloud&&typeof notifyModal==="function") setTimeout(()=>notifyModal(S.claims.find(x=>x.id===n.id)||n,kind),50);
       }catch(e){toast("Could not save ("+(e.message||"error")+")",true);}
     };
     return h("div",{class:"card"},h("div",{class:"item"},c.receipt?thumbFor(c.receipt):h("div",{class:"thumb muted",style:"display:grid;place-items:center;font-size:11px"},"no receipt"),

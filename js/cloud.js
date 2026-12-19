@@ -67,7 +67,7 @@ const CLOUD={
   },
   async logout(){
     clearInterval(this.timer); await this.sb.auth.signOut().catch(()=>{});
-    S.me=null;S.claims=[];S.advances=[];S.roster={};S.activity=[];S.audit=[];S.periods={};S.tab="";S.draft=null;this.sig="";this._bc={};render();
+    try{localStorage.removeItem("pct-pins");}catch(e){} S.invite=null;S.bulkRes=null;S._stash=0;S.me=null;S.claims=[];S.advances=[];S.roster={};S.activity=[];S.audit=[];S.periods={};S.tab="";S.draft=null;this.sig="";this._bc={};render();
   },
   async changePin(code,oldPin,newPin){
     const {error:e1}=await this.sb.auth.signInWithPassword({email:this.emailFor(code),password:this.pw(code,oldPin)});

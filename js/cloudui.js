@@ -74,6 +74,9 @@ function resetPinModal(p){
     h("div",{class:"row",style:"margin-top:16px;justify-content:flex-end"},h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>bg.remove()},"Cancel"),
       h("button",{class:"btn",style:"flex:0 0 auto",onclick:async()=>{try{await CLOUD.resetPin(p.id,p.code,pin);bg.remove();S.invite={name:p.name,phone:p.phone,code:p.code,pin};render();}catch(e){err.style.display="block";err.textContent=e.message||String(e);}}},"Reset PIN"))]);
 }
+/* PIN sheets are kept in this browser only (so a refresh does not lose them) until the admin clears them or signs out */
+function stashLoad(){ if(S._stash) return; S._stash=1; try{const d=JSON.parse(localStorage.getItem("pct-pins")||"null"); if(d){ if(!S.invite&&d.invite) S.invite=d.invite; if(!S.bulkRes&&d.bulk) S.bulkRes=d.bulk; }}catch(e){} }
+function stashSave(){ try{ if(S.invite||S.bulkRes) localStorage.setItem("pct-pins",JSON.stringify({invite:S.invite||null,bulk:S.bulkRes||null})); else localStorage.removeItem("pct-pins"); }catch(e){} }
 function inviteCard(){
   const iv=S.invite; if(!iv) return null; const t=inviteText(iv.code,iv.pin); const digits=String(iv.phone||"").replace(/\D/g,"").replace(/^00/,"");
   return h("div",{class:"card",style:"border-color:var(--accent)"},h("h2",{},"Give this to "+iv.name,h("span",{class:"hint",text:"shown once – the PIN is not stored anywhere readable"})),
@@ -83,6 +86,7 @@ function inviteCard(){
       h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{S.invite=null;render();}},"Done")));
 }
 function viewTeamCloud(){
+  stashLoad(); setTimeout(stashSave,0);
   const P=Object.values(S.roster).map(p=>({...p,adv:advOf(p.id),claims:claimsOf(p.id),b:calcBal(advOf(p.id),claimsOf(p.id))})).sort((a,b)=>(a.role==="admin"?-1:0)-(b.role==="admin"?-1:0)||a.name.localeCompare(b.name));
   const f=S.addF=S.addF||{name:"",position:"",phone:"",code:nextCode(),pin:randPin(),approver:false};
   const upd=async(p,patch,msg)=>{try{await saveRoster({...S.roster[p.id],...patch});toast(msg||"Saved.");}catch(e){toast("Could not save ("+(e.message||e)+")",true);}};
@@ -143,7 +147,7 @@ function bulkCard(){
 function bulkResultCard(){
   const r=S.bulkRes; if(!r) return null; const ok=r.filter(x=>x.ok); const msg=x=>inviteText(x.code,x.pin);
   const all=ok.map(x=>x.name+" – code "+x.code+" – PIN "+x.pin).join("\n");
-  return h("div",{class:"card",style:"border-color:var(--accent)"},h("h2",{},"Codes and PINs",h("span",{class:"hint",text:"shown now only – save or send them"})),
+  return h("div",{class:"card",style:"border-color:var(--accent)"},h("h2",{},"Codes and PINs",h("span",{class:"hint",text:"saved on this device only – clear them once sent"})),
     h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Name","Code","PIN","Role",""].map(t=>h("th",{text:t})))),h("tbody",{},r.map(x=>h("tr",{},h("td",{text:x.name}),h("td",{style:"font-family:ui-monospace,Consolas,monospace",text:x.code}),
       h("td",{style:"font-family:ui-monospace,Consolas,monospace",text:x.ok?x.pin:"–"}),h("td",{text:x.ok?(x.approver?"Approver":"Employee"):""}),
       h("td",{style:"white-space:nowrap"},x.ok?[h("button",{class:"btn sm sec",onclick:async()=>{try{await navigator.clipboard.writeText(msg(x));toast("Message for "+x.name+" copied.");}catch(e){toast("Copy failed.",true);}}},"Copy message"),
@@ -151,7 +155,7 @@ function bulkResultCard(){
     h("div",{class:"row",style:"margin-top:12px"},
       h("button",{class:"btn",style:"flex:0 0 auto",onclick:async()=>{try{await navigator.clipboard.writeText(all);toast("List copied.");}catch(e){toast("Copy failed.",true);}}},"Copy list"),
       h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>saveBlob("codes_and_pins_"+today()+".csv",new Blob(["Name,Code,PIN,Role\n"+ok.map(x=>[x.name,x.code,x.pin,x.approver?"Approver":"Employee"].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n")],{type:"text/csv"}))},"Download CSV"),
-      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{S.bulkRes=null;render();}},"Hide (PINs are not kept)")));
+      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{S.bulkRes=null;render();}},"Clear saved PINs")));
 }
 
 /* ---------- setup (admin): cloud-only cards ---------- */
@@ -162,4 +166,31 @@ function cloudSetupCards(){
       h("input",{readonly:true,value:link,onfocus:e=>e.target.select()}),
       h("div",{class:"row",style:"margin-top:10px"},h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:async()=>{try{await navigator.clipboard.writeText(link);toast("Link copied.");}catch(e){toast("Select the link and copy it.",true);}}},"Copy link"))),
     h("div",{class:"card"},h("h2",{text:"Data and backup"}),h("div",{class:"muted",text:"Everything lives in your Supabase project (database and receipt files). Back it up from the Supabase dashboard (Database > Backups) and use Records > Excel list / Receipts ZIP for month-end copies."}))];
+}
+
+
+/* ---------- WhatsApp summary after a decision (one tap, nothing is sent automatically) ---------- */
+function waDigits(ph){let d=String(ph||"").replace(/\D/g,"").replace(/^00/,""); if(/^05\d{8}$/.test(d)) d="966"+d.slice(1); else if(/^5\d{8}$/.test(d)) d="966"+d; return d;}
+function decisionText(c,kind){
+  const cur=S.cfg?.currency||"SAR"; const b=balanceOf(c.empId); const co=S.cfg?.company||"Petty cash";
+  const head=kind==="approved"?"✅ Expense APPROVED":kind==="returned"?"↩️ Expense RETURNED – please correct and resubmit":"❌ Expense REJECTED";
+  const last=(c.history||[]).slice(-1)[0]||{}; const cat=catOf(c.categoryId)?.name, mod=modelOf(c.modelId)?.name;
+  return [co+" – petty cash",head,"Employee: "+nm(c.empId),"Ref: "+(c.serial||"–")+" · "+(c.date||""),"Supplier: "+(c.supplier||"–")+(c.invoiceNo?" · Inv "+c.invoiceNo:""),
+    "Amount: "+cur+" "+money(c.total)+(c.vat?" (VAT "+money(c.vat)+")":""),
+    kind==="approved"&&(cat||mod)?"Category: "+[cat,mod].filter(Boolean).join(" / "):"",
+    last.comment?"Comment: "+last.comment:"","By: "+(last.by||S.me?.name||""),
+    "Balance now: "+cur+" "+money(b.avail)+(b.pending?" (pending "+money(b.pending)+")":"")].filter(Boolean).join("\n");
+}
+function notifyModal(c,kind){
+  const text=decisionText(c,kind); const emp=S.roster[c.empId]; const adm=Object.values(S.roster).find(p=>p.role==="admin");
+  const targets=[]; if(emp) targets.push({label:"Employee – "+emp.name,p:emp});
+  if(adm&&adm.id!==S.me.empId&&adm.id!==c.empId) targets.push({label:"Admin – "+adm.name,p:adm});
+  const apr=Object.values(S.roster).find(p=>p.id===S.me.empId); if(apr&&S.me.role!=="admin"&&apr.id!==c.empId) targets.push({label:"Me (approver) – keep a copy",p:apr});
+  const bg=modal("Saved. Send the summary on WhatsApp?",[h("div",{class:"muted",style:"margin-bottom:10px"},"Tap a name – WhatsApp opens with the message ready. Nothing is sent until you press Send there."),
+    h("pre",{style:"white-space:pre-wrap;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px/1.45 var(--font);margin:0 0 12px",text:text}),
+    ...targets.map(t=>{const d=waDigits(t.p.phone); return d?h("a",{class:"btn sec",style:"display:block;text-decoration:none;margin-bottom:8px;text-align:center",target:"_blank",rel:"noopener",href:"https://wa.me/"+d+"?text="+encodeURIComponent(text)},"WhatsApp: "+t.label)
+      :h("div",{class:"muted",style:"margin-bottom:8px",text:t.label+" – no phone number saved (add it in Team)"});}),
+    h("div",{class:"row",style:"margin-top:8px;justify-content:flex-end"},
+      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:async()=>{try{await navigator.clipboard.writeText(text);toast("Message copied.");}catch(e){toast("Copy failed.",true);}}},"Copy text"),
+      h("button",{class:"btn",style:"flex:0 0 auto",onclick:()=>bg.remove()},"Done"))]);
 }
