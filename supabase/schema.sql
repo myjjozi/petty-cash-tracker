@@ -107,6 +107,13 @@ revoke all on function public.admin_delete_staff(uuid) from public, anon;
 grant execute on function public.admin_reset_pin(uuid,text) to authenticated;
 grant execute on function public.admin_delete_staff(uuid) to authenticated;
 
+-- ---------- permissions (new Supabase projects do not grant these automatically) ----------
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+alter default privileges in schema public grant usage, select on sequences to authenticated;
+
 -- ---------- row level security ----------
 alter table public.staff    enable row level security;
 alter table public.settings enable row level security;

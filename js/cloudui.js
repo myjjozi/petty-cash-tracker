@@ -114,10 +114,44 @@ function viewTeamCloud(){
     h("div",{style:"flex:1;min-width:100px"},h("label",{style:"margin-top:0",text:"Starting PIN"}),h("input",{value:f.pin,inputmode:"numeric",oninput:e=>f.pin=e.target.value})),
     h("label",{style:"display:flex;gap:8px;align-items:center;margin:0 6px 10px;color:var(--ink);cursor:pointer"},h("input",{type:"checkbox",checked:f.approver,onchange:e=>f.approver=e.target.checked}),"Can approve"),
     h("button",{class:"btn",style:"flex:0 0 auto",disabled:S.busy,onclick:add},"Add employee"));
-  return h("div",{},inviteCard(),
+  return h("div",{},inviteCard(),bulkResultCard(),
     h("div",{class:"card"},h("h2",{},"Employees",h("span",{class:"hint",text:P.filter(p=>p.active).length+" active"})),
       h("div",{class:"muted",style:"margin-bottom:10px"},"Each employee signs in with their code and PIN on their own phone. Tick “Can approve” for the people who may approve claims – everyone else can only submit and see their own expenses. Only you (admin) can record deposits, close months and change setup."),
-      h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Name","Code · phone","Role","Claims","Balance",""].map((t,i)=>h("th",{text:t,class:i===3||i===4?"num":""})))),h("tbody",{},rows))),addBox));
+      h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Name","Code · phone","Role","Claims","Balance",""].map((t,i)=>h("th",{text:t,class:i===3||i===4?"num":""})))),h("tbody",{},rows))),addBox),
+    bulkCard());
+}
+
+/* ---------- add many people at once ---------- */
+function bulkCard(){
+  const B=S.bulkF=S.bulkF||{txt:""};
+  const ta=h("textarea",{rows:8,dir:"auto",placeholder:"One person per line:\nCODE, Full name, Position, Phone, approver\nRP-001, Ahmed Ali, Manager, +966500000000, yes\nRP-002, Sara Khan, Accountant, , no",oninput:e=>B.txt=e.target.value},B.txt);
+  ta.value=B.txt;
+  const run=async()=>{
+    if(S.busy) return;
+    const lines=B.txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean); if(!lines.length) return toast("Paste at least one line.",true);
+    const items=lines.map(l=>{const p=l.split(/\t|,/).map(x=>x.trim());return {code:(p[0]||"").toUpperCase(),name:p[1]||"",position:p[2]||"",phone:p[3]||"",approver:/^(y|yes|1|true|approver)$/i.test(p[4]||"")};});
+    const bad=items.find(i=>!CLOUD.okCode(i.code)||i.name.length<3); if(bad) return toast("Check this line: “"+(bad.code+", "+bad.name)+"” (needs a code of 3-20 letters/digits and a full name).",true);
+    S.busy=true; const res=[];
+    for(let i=0;i<items.length;i++){ const it=items[i]; toast("Creating "+(i+1)+" of "+items.length+": "+it.name+"…");
+      const pin=randPin(); try{ await CLOUD.addStaff({...it,pin,isApprover:it.approver}); res.push({...it,pin,ok:true}); }catch(e){ res.push({...it,pin:"",ok:false,err:e.message||String(e)}); } }
+    S.busy=false; S.bulkRes=res; S.bulkF=null; S.msg={t:res.filter(r=>r.ok).length+" of "+res.length+" created."+(res.some(r=>!r.ok)?" See the errors below.":" The sheet below has every code and PIN."),bad:res.some(r=>!r.ok)}; render(); window.scrollTo(0,0);
+  };
+  return h("div",{class:"card"},h("h2",{text:"Add many people at once"}),
+    h("div",{class:"muted",style:"margin-bottom:8px"},"Paste one person per line: code, full name, position, phone, approver (yes/no). Each gets a random 6-digit PIN. Phone and position can be left empty."),ta,
+    h("div",{class:"row",style:"margin-top:10px"},h("button",{class:"btn",style:"flex:0 0 auto",disabled:S.busy,onclick:run},"Create all")));
+}
+function bulkResultCard(){
+  const r=S.bulkRes; if(!r) return null; const ok=r.filter(x=>x.ok); const msg=x=>inviteText(x.code,x.pin);
+  const all=ok.map(x=>x.name+" – code "+x.code+" – PIN "+x.pin).join("\n");
+  return h("div",{class:"card",style:"border-color:var(--accent)"},h("h2",{},"Codes and PINs",h("span",{class:"hint",text:"shown now only – save or send them"})),
+    h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Name","Code","PIN","Role",""].map(t=>h("th",{text:t})))),h("tbody",{},r.map(x=>h("tr",{},h("td",{text:x.name}),h("td",{style:"font-family:ui-monospace,Consolas,monospace",text:x.code}),
+      h("td",{style:"font-family:ui-monospace,Consolas,monospace",text:x.ok?x.pin:"–"}),h("td",{text:x.ok?(x.approver?"Approver":"Employee"):""}),
+      h("td",{style:"white-space:nowrap"},x.ok?[h("button",{class:"btn sm sec",onclick:async()=>{try{await navigator.clipboard.writeText(msg(x));toast("Message for "+x.name+" copied.");}catch(e){toast("Copy failed.",true);}}},"Copy message"),
+        x.phone?h("a",{class:"btn sm sec",style:"margin-left:6px;text-decoration:none",target:"_blank",rel:"noopener",href:"https://wa.me/"+String(x.phone).replace(/\D/g,"").replace(/^00/,"")+"?text="+encodeURIComponent(msg(x))},"WhatsApp"):null]:h("span",{style:"color:var(--bad)",text:x.err}))))))),
+    h("div",{class:"row",style:"margin-top:12px"},
+      h("button",{class:"btn",style:"flex:0 0 auto",onclick:async()=>{try{await navigator.clipboard.writeText(all);toast("List copied.");}catch(e){toast("Copy failed.",true);}}},"Copy list"),
+      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>saveBlob("codes_and_pins_"+today()+".csv",new Blob(["Name,Code,PIN,Role\n"+ok.map(x=>[x.name,x.code,x.pin,x.approver?"Approver":"Employee"].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n")],{type:"text/csv"}))},"Download CSV"),
+      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{S.bulkRes=null;render();}},"Hide (PINs are not kept)")));
 }
 
 /* ---------- setup (admin): cloud-only cards ---------- */
