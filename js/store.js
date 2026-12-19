@@ -5,7 +5,7 @@
 const APP_ID="petty-cash-tracker";
 const STORES=["meta","claims","advances","roster","activity","audit","periods","blobs"];
 const S={
-  ready:false,volatile:false,cfg:null,me:null,
+  ready:false,volatile:false,cloud:false,cloudErr:null,cfg:null,me:null,
   claims:[],advances:[],roster:{},activity:[],audit:[],periods:{},
   tab:"",month:today().slice(0,7),msg:null,busy:false,draft:null,unlocked:false,
   dash:{cat:null,model:null,emp:null,flag:null},rec:{q:"",status:"all",month:"all",emp:"all",sel:new Set(),lim:60,busy:"",showLog:false},
@@ -25,11 +25,11 @@ const idb={
     }catch(e){_db=null;S.volatile=true;}
   },
   st(s,m){return _db.transaction(s,m).objectStore(s);},
-  async all(s){return _db?req(this.st(s,"readonly").getAll()):[..._mem[s].values()];},
-  async get(s,id){return _db?req(this.st(s,"readonly").get(id)):_mem[s].get(id);},
-  async put(s,o){if(_db) await req(this.st(s,"readwrite").put(o)); else _mem[s].set(o.id,o); return o;},
-  async del(s,id){if(_db) await req(this.st(s,"readwrite").delete(id)); else _mem[s].delete(id);},
-  async clear(s){if(_db) await req(this.st(s,"readwrite").clear()); else _mem[s].clear();},
+  async all(s){if(S.cloud) return [];return _db?req(this.st(s,"readonly").getAll()):[..._mem[s].values()];},
+  async get(s,id){if(S.cloud) return undefined;return _db?req(this.st(s,"readonly").get(id)):_mem[s].get(id);},
+  async put(s,o){if(S.cloud) return CLOUD.put(s,o);if(_db) await req(this.st(s,"readwrite").put(o)); else _mem[s].set(o.id,o); return o;},
+  async del(s,id){if(S.cloud) return CLOUD.del(s,id);if(_db) await req(this.st(s,"readwrite").delete(id)); else _mem[s].delete(id);},
+  async clear(s){if(S.cloud) throw new Error("Not available in shared mode.");if(_db) await req(this.st(s,"readwrite").clear()); else _mem[s].clear();},
 };
 
 /* ---------- defaults & loading ---------- */
@@ -81,7 +81,7 @@ const advOf=id=>S.advances.filter(a=>a.empId===id);
 const claimsOf=id=>S.claims.filter(c=>c.empId===id);
 const balanceOf=(id,except)=>calcBal(advOf(id),claimsOf(id),except);
 function people(){
-  return Object.values(S.roster).map(p=>({...p,adv:advOf(p.id),claims:claimsOf(p.id),b:calcBal(advOf(p.id),claimsOf(p.id))})).sort((a,b)=>a.name.localeCompare(b.name));
+  return Object.values(S.roster).filter(p=>p.active!==false).map(p=>({...p,adv:advOf(p.id),claims:claimsOf(p.id),b:calcBal(advOf(p.id),claimsOf(p.id))})).sort((a,b)=>a.name.localeCompare(b.name));
 }
 
 /* ---------- checks (flags) ---------- */
@@ -109,8 +109,8 @@ function flagsFor(c){
 }
 
 /* ---------- receipts (blobs) ---------- */
-async function putBlob(blob){const id=uuid();await idb.put("blobs",{id,type:blob.type||"image/jpeg",blob});return id;}
-async function getBlob(id){const r=await idb.get("blobs",id);return r?r.blob:null;}
+async function putBlob(blob){if(S.cloud) return CLOUD.putBlob(blob);const id=uuid();await idb.put("blobs",{id,type:blob.type||"image/jpeg",blob});return id;}
+async function getBlob(id){if(S.cloud) return CLOUD.getBlob(id);const r=await idb.get("blobs",id);return r?r.blob:null;}
 const _urlCache={};
 async function blobUrl(id){if(_urlCache[id])return _urlCache[id];const b=await getBlob(id);if(!b)return null;return _urlCache[id]=URL.createObjectURL(b);}
 

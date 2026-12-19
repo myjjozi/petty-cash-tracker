@@ -2,7 +2,12 @@
 
 Open-source petty cash for small companies. Employees photograph receipts, the office approves them, balances stay honest, and month-end exports go to your accounting system.
 
-**No server. No sign-up. No cost.** It is a static web app: everything runs in the browser and data stays on the device. Anyone with the link can use it, fork it and improve it.
+**Two ways to run it, both free:**
+
+1. **Single device** – no server, no sign-up. Everything runs in the browser and data stays on that device.
+2. **Shared database (teams)** – a free [Supabase](https://supabase.com) project. Employees sign in on their own phones with an **employee code + PIN**, claims reach approvers live, and the admin picks who can approve. Setup guide: [SUPABASE_SETUP.md](SUPABASE_SETUP.md).
+
+It is a static web app (GitHub Pages) either way. Anyone with the link can fork it and improve it.
 
 Built for Saudi businesses (ZATCA e-invoice QR, 15% VAT, Arabic receipts) but works anywhere: change currency, VAT rate and categories in Setup.
 
@@ -21,7 +26,17 @@ Built for Saudi businesses (ZATCA e-invoice QR, 15% VAT, Arabic receipts) but wo
 - Month-end checklist, CSV / Excel export of approved expenses for your accounting system, mark as posted, close the month.
 - Backup and restore, optional PIN.
 
-## How people share data without a server
+## Shared database mode
+
+| Role | Can do |
+|---|---|
+| **Employee** | Scan and submit expenses, withdraw a pending one, see own balance and statement, change own PIN |
+| **Approver** (ticked by the admin in **Team**) | Everything an employee can, plus approve / return / reject anyone's claims, see Records |
+| **Admin** | Everything: deposits, month-end, setup, add employees, reset PINs, switch people off, delete records |
+
+These limits are enforced by the database (row level security in `supabase/schema.sql`), not just hidden in the screens. Receipt photos sit in a private storage bucket. Sign-in uses Supabase Auth: the employee code becomes a login name and the PIN the password (6 to 12 digits).
+
+## Single-device mode: how people share data without a server
 
 Claims and balances travel as small `.json` files (they include the receipt photos):
 
@@ -50,8 +65,14 @@ Anyone with the link can use it. Each person's data lives only in their own brow
 
 ## Honest limits
 
+**Shared database mode**
+- A 6-digit PIN is only as strong as the sign-in rate limits Supabase applies. Ask staff not to use 123456, and switch people off when they leave.
+- Closed-month and self-approval rules are enforced in the app, not in the database. An admin or approver can bypass them with direct database access.
+- Needs internet. Your data lives in your own Supabase project: use its backups and the Excel / ZIP exports.
+
+**Single-device mode**
 - **Local-first, not audit-grade.** Roles are device modes, not accounts. The PIN stops casual access but does not encrypt. Anyone with the office device and its backup file has the ledger.
-- **No live shared dashboard.** The office sees claims when it opens a file; employees see balances when they open an update file. Adding a sync backend is a welcome contribution (see CONTRIBUTING).
+- **No live shared dashboard** in this mode: the office sees claims when it opens a file. Use shared database mode for live data.
 - **One office device** holds the master ledger. To move it, use Setup → Backup / Restore. Back up weekly: clearing browser data deletes everything.
 - **OCR / QR / PDF libraries load from a CDN** (jsDelivr) the first time and are then cached. Without internet the scanner still works for typing; auto-fill needs the libraries once.
 - The interface is English. Arabic and RTL data work; an Arabic UI is a good first issue.

@@ -4,7 +4,7 @@
 function newDraft(){return {id:null,blob:null,preview:null,isPdf:false,receiptId:null,date:today(),supplier:"",vatNo:"",invoiceNo:"",total:"",vat:"",vatTouched:false,categoryId:"",modelId:"",notes:"",
   busy:"",prog:0,auto:{},usedQr:false,usedOcr:false,err:"",editing:false,rev:1,history:null,createdAt:null,serial:null,empId:null};}
 
-const unsentClaims=()=>S.claims.filter(c=>c.empId===S.me?.empId&&c.status==="submitted"&&!c.sentAt);
+const unsentClaims=()=>S.cloud?[]:S.claims.filter(c=>c.empId===S.me?.empId&&c.status==="submitted"&&!c.sentAt);
 
 /* ---------- reading a receipt ---------- */
 function applyScan(d,res,force){
@@ -52,7 +52,7 @@ async function openCamera(fallbackInput){
 
 /* ---------- the new-expense form ---------- */
 function draftClaim(){
-  const d=S.draft; const total=r2(d.total),vat=r2(d.vat); const empId=isOffice()?d.empId:S.me.empId;
+  const d=S.draft; const total=r2(d.total),vat=r2(d.vat); const empId=onBehalf()?d.empId:S.me.empId;
   return {id:d.id||"draft",empId,date:d.date,supplier:d.supplier.trim(),vatNo:latin(d.vatNo).replace(/\s/g,""),invoiceNo:d.invoiceNo.trim(),total,vat,net:r2(total-vat),
     categoryId:d.categoryId,modelId:d.modelId,notes:d.notes.trim(),receipt:(d.blob||d.receiptId)?(d.receiptId||"pending"):null,status:"submitted"};
 }
@@ -76,40 +76,40 @@ function viewScan(){
     :h("div",{class:"grow muted"},d.usedQr||d.usedOcr?("Receipt read"+(d.usedQr?" from its e-invoice QR code":"")+(d.usedOcr?" with text reading":"")+". Yellow fields were filled automatically – please check them."):"Receipt attached.",
       d.err?h("div",{style:"color:var(--bad);margin-top:4px",text:d.err}):null,
       (d.usedQr&&!d.usedOcr&&d.blob)?h("div",{style:"margin-top:6px"},h("button",{class:"btn sec sm",onclick:ocrNow},"Also read invoice number and category (slower)")):null);
-  const card=h("div",{class:"card"},h("h2",{text:d.editing?"Correct and resubmit":(isOffice()?"New expense on behalf of an employee":"New expense")}),
+  const card=h("div",{class:"card"},h("h2",{text:d.editing?"Correct and resubmit":(onBehalf()?"New expense on behalf of an employee":"New expense")}),
     d.preview?h("div",{class:"item"},d.isPdf?PDFTILE(null):h("img",{class:"thumb",src:d.preview,alt:"receipt"}),status):null,
     h("button",{class:"btn big",style:"margin-top:"+(d.preview?"12px":"0"),disabled:!!d.busy,onclick:()=>openCamera(file)},ic("scan",26),d.preview?"Retake receipt":"Scan receipt"),
     h("div",{class:"muted",style:"margin:8px 0"},"Take a clear photo of the receipt. The details are filled in for you – just check and submit. ",h("a",{href:"#",onclick:e=>{e.preventDefault();pick.click();}},"Choose a photo or PDF instead")),file,pick);
   const catBtns=h("div",{class:"cats"},cats().map(c=>h("button",{class:(d.categoryId===c.id?"on ":"")+(A.categoryId&&d.categoryId===c.id?"auto":""),onclick:()=>{d.categoryId=c.id;A.categoryId=false;render();}},c.name)));
   const form=h("div",{class:"card"},
-    isOffice()?h("div",{},h("label",{style:"margin-top:0",text:"Employee"}),h("select",{onchange:e=>{d.empId=e.target.value;updScanFlags();}},h("option",{value:"",text:"Choose employee…"}),people().map(p=>h("option",{value:p.id,text:p.name,selected:d.empId===p.id})))):null,
+    onBehalf()?h("div",{},h("label",{style:"margin-top:0",text:"Employee"}),h("select",{onchange:e=>{d.empId=e.target.value;updScanFlags();}},h("option",{value:"",text:"Choose employee…"}),people().map(p=>h("option",{value:p.id,text:p.name,selected:d.empId===p.id})))):null,
     h("div",{class:"row"},fld("Date","date","date"),fld("Total paid ("+(S.cfg?.currency||"SAR")+", incl. VAT)","total","number","0.00")),
     h("div",{class:"row"},fld("Supplier","supplier"),fld("Invoice no.","invoiceNo")),
     h("div",{class:"row"},fld("Supplier VAT no. (15 digits)","vatNo"),h("div",{},h("label",{text:"VAT amount"}),h("input",{id:"vatIn",type:"number",step:"0.01",inputmode:"decimal",class:A.vat?"auto":"",value:d.vat,oninput:e=>{d.vat=e.target.value;d.vatTouched=true;A.vat=false;updScanFlags();}}),h("div",{class:"muted",id:"netTxt"}))),
     h("label",{text:"What was it for?"}),catBtns,
-    models().length>1||isOffice()?h("div",{class:"row"},h("div",{},h("label",{text:"Business line / project"}),h("select",{onchange:e=>{d.modelId=e.target.value;}},h("option",{value:"",text:"– choose –"}),models().map(m=>h("option",{value:m.id,text:m.name,selected:d.modelId===m.id}))))):null,
+    models().length>1||onBehalf()?h("div",{class:"row"},h("div",{},h("label",{text:"Business line / project"}),h("select",{onchange:e=>{d.modelId=e.target.value;}},h("option",{value:"",text:"– choose –"}),models().map(m=>h("option",{value:m.id,text:m.name,selected:d.modelId===m.id}))))):null,
     h("label",{text:"Note (optional)"}),h("textarea",{value:d.notes,dir:"auto",oninput:e=>{d.notes=e.target.value;}}),
     h("div",{id:"scanFlags",style:"margin-top:10px"}),
     h("div",{class:"row",style:"margin-top:12px"},
-      h("button",{class:"btn",id:"subBtn",onclick:submitClaim},d.editing?"Resubmit":(isOffice()?"Add to approvals":"Save expense")),
+      h("button",{class:"btn",id:"subBtn",onclick:submitClaim},d.editing?"Resubmit":(onBehalf()?"Add to approvals":(S.cloud?"Submit expense":"Save expense"))),
       d.editing||d.preview||d.supplier?h("button",{class:"btn sec",onclick:()=>{S.draft=null;render();}},"Clear"):null));
   setTimeout(updScanFlags,0);
   return h("div",{style:"max-width:800px"},card,form);
 }
 async function submitClaim(){
   const d=S.draft; if(S.busy||d.busy) return; const c=draftClaim();
-  if(isOffice()&&!c.empId) return toast("Choose the employee this expense belongs to.",true);
+  if(onBehalf()&&!c.empId) return toast("Choose the employee this expense belongs to.",true);
   const f=flagsFor(c).filter(x=>x.code!=="miss"||c.total>0); if(f.some(x=>x.hard)) return toast(f.find(x=>x.hard).t,true);
   if(!c.modelId&&models().length>1) return toast("Please choose the business line.",true);
   S.busy=true;
   try{
     let receipt=d.receiptId||null; if(d.blob&&!d.receiptId) receipt=await putBlob(d.blob);
     const id=d.id||uuid(); const emp=c.empId;
-    const claim={...c,id,receipt,empName:nm(emp),status:"submitted",rev:d.editing?(d.rev||1)+1:1,createdAt:d.createdAt||nowIso(),serial:d.serial||(isOffice()?nextSerial():null),
+    const claim={...c,id,receipt,empName:nm(emp),status:"submitted",rev:d.editing?(d.rev||1)+1:1,createdAt:d.createdAt||nowIso(),serial:d.serial||((!S.cloud&&isOffice())?nextSerial():null),
       history:(d.history||[]).concat([{at:nowIso(),by:S.me.name,action:d.editing?"resubmitted":"submitted"}]),flags:f.map(x=>x.code),scan:d.usedQr?"qr":d.usedOcr?"ocr":"manual"};
-    delete claim.sentAt; if(!claim.modelId&&models().length===1) claim.modelId=models()[0].id;
-    await saveClaim(claim); await logAct(d.editing?"resubmitted":"submitted",claim,isOffice()?"entered by office":"");
-    S.draft=null; S.tab=isOffice()?"appr":"mine"; S.msg={t:isOffice()?"Added to approvals.":"Saved ✓ – now tap Send to approver to deliver it to the office."};
+    delete claim.sentAt; if(S.cloud) claim.sentAt=nowIso(); if(!claim.modelId&&models().length===1) claim.modelId=models()[0].id;
+    await saveClaim(claim); await logAct(d.editing?"resubmitted":"submitted",claim,onBehalf()?"entered by admin":"");
+    S.draft=null; S.tab=onBehalf()?"appr":"mine"; S.msg={t:onBehalf()?"Added to approvals.":(S.cloud?"Submitted ✓ – your approver can see it now.":"Saved ✓ – now tap Send to approver to deliver it to the office.")};
   }catch(e){S.msg={t:"Could not save ("+(e.message||"error")+"). Please try again.",bad:true};}
   S.busy=false; render();
 }
@@ -122,7 +122,7 @@ function editClaim(c){
   S.tab="scan"; render();
 }
 async function withdraw(c){
-  confirmBox("Withdraw this expense?",(c.supplier||"This expense")+" · "+money(c.total)+" will be deleted from this phone. It was not sent yet.","Withdraw",async()=>{await delClaim(c.id);await logAct("withdrawn",c);toast("Withdrawn.");},true);
+  confirmBox("Withdraw this expense?",(c.supplier||"This expense")+" · "+money(c.total)+(S.cloud?" will be deleted. It has not been approved yet.":" will be deleted from this phone. It was not sent yet."),"Withdraw",async()=>{await delClaim(c.id);await logAct("withdrawn",c);toast("Withdrawn.");},true);
 }
 async function sendClaims(list){
   if(!list.length) return toast("Nothing waiting to be sent.");
@@ -140,7 +140,7 @@ function myStatement(){
   const ev=[...adv.map(a=>({d:a.date,t:(a.at||"")+"a",label:ADV_KIND[a.kind]||"Deposit",sub:a.ref||a.note||"",inn:advSign(a)>0?+a.amount:0,out:advSign(a)<0?+a.amount:0,pend:false})),
     ...cl.map(c=>({d:c.date,t:(c.createdAt||"")+"c",label:c.supplier||"Expense",sub:c.status==="submitted"?"Pending approval":(catOf(c.categoryId)?.name||""),inn:0,out:+c.total||0,pend:c.status==="submitted"}))]
     .sort((x,y)=>String(x.d+(x.t.endsWith("a")?"0":"1")+x.t).localeCompare(String(y.d+(y.t.endsWith("a")?"0":"1")+y.t)));
-  if(!ev.length) return h("div",{class:"card"},h("h2",{text:"My petty cash statement"}),h("div",{class:"muted",text:"No deposits or expenses yet. Your balance starts when the office records a transfer to you and sends you the update file."}));
+  if(!ev.length) return h("div",{class:"card"},h("h2",{text:"My petty cash statement"}),h("div",{class:"muted",text:(S.cloud?"No deposits or expenses yet. Your balance starts when the admin records a transfer to you.":"No deposits or expenses yet. Your balance starts when the office records a transfer to you and sends you the update file.")}));
   let run=0; const rows=ev.map(e=>{if(!e.pend)run+=e.inn-e.out;return h("tr",{style:e.pend?"opacity:.7":""},h("td",{style:"white-space:nowrap",text:e.d}),h("td",{},h("b",{text:e.label}),h("div",{class:"muted",text:e.sub})),
     h("td",{class:"num",style:"color:var(--ok)",text:e.inn?"+"+money(e.inn):""}),h("td",{class:"num",text:e.out?"−"+money(e.out):""}),h("td",{class:"num",style:"font-weight:700;color:"+(run<0?"var(--bad)":"inherit"),text:e.pend?"":money(run)}));}).reverse();
   return h("div",{class:"card"},h("h2",{},"My petty cash statement",h("span",{class:"hint",text:"newest first · pending claims are not deducted until approved"})),
@@ -149,7 +149,7 @@ function myStatement(){
 function viewMine(){
   const mine=claimsOf(S.me.empId).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))); const b=balanceOf(S.me.empId); const unsent=unsentClaims();
   const imp=filePick("application/json,.json",false,async fs=>{try{const bd=await readBundle(fs[0]);if(bd.type!=="statement")throw new Error("Please open the update file the office sent you (not a claims file).");const r=await importStatement(bd);toast("Updated from the office. "+r.changed+" claim(s) changed.");}catch(e){toast(e.message,true);}});
-  const sendCard=h("div",{class:"card"},h("h2",{text:"Send to the office"}),
+  const sendCard=S.cloud?accountCard():h("div",{class:"card"},h("h2",{text:"Send to the office"}),
     h("div",{class:"sendbar"},
       h("button",{class:"btn",disabled:!unsent.length,onclick:()=>sendClaims(unsent)},ic("send",16),unsent.length?"Send "+unsent.length+" claim"+(unsent.length>1?"s":"")+" to approver":"Nothing to send"),
       h("button",{class:"btn sec",onclick:()=>imp.click()},ic("inbox",16),"Open update from office"),
@@ -164,11 +164,11 @@ function viewMine(){
     return h("div",{class:"card"},h("div",{class:"item"},c.receipt?thumbFor(c.receipt):null,
       h("div",{class:"grow"},h("b",{text:(c.supplier||"Unknown supplier")+" · "+money(c.total)}),h("div",{class:"muted"},(c.serial?c.serial+" · ":"")+c.date+" · "+(catOf(c.categoryId)?.name||"")),
         h("span",{class:"chip "+c.status,text:c.status==="posted"?"Posted":STAT[c.status]}),
-        c.status==="submitted"?h("span",{class:"muted",style:"margin-left:8px",text:c.sentAt?"Sent "+fmtAt(c.sentAt):"Not sent yet"}):null,
+        c.status==="submitted"?h("span",{class:"muted",style:"margin-left:8px",text:S.cloud?"Waiting for approval · sent "+fmtAt(c.sentAt||c.createdAt):(c.sentAt?"Sent "+fmtAt(c.sentAt):"Not sent yet")}):null,
         last&&["returned","rejected"].includes(c.status)?h("div",{class:"note warn",style:"margin-top:6px"},"Office: "+last.comment):null,
         h("div",{class:"row",style:"margin-top:6px"},
           c.status==="returned"?h("button",{class:"btn",style:"flex:0 0 auto",onclick:()=>editClaim(c)},"Correct & resubmit"):null,
-          (c.status==="submitted"&&!c.sentAt)?h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>withdraw(c)},"Withdraw"):null))));
+          (c.status==="submitted"&&(S.cloud||!c.sentAt))?h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>withdraw(c)},"Withdraw"):null))));
   }):[h("div",{class:"card muted"},"No expenses yet. Tap Scan receipt to add your first one.")];
   return h("div",{style:"max-width:800px"},sendCard,kp,myStatement(),list);
 }

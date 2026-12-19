@@ -95,6 +95,7 @@ function tabsDef(){
     return [{g:"Workspace",k:"scan",t:"Scan receipt"},{k:"mine",t:"My expenses",b:ret||unsent||0}];
   }
   const pend=S.claims.filter(c=>c.status==="submitted").length;
+  if(S.cloud&&!isAdmin()) return [{g:"Workspace",k:"appr",t:"Approvals",b:pend},{k:"scan",t:"New expense"},{k:"mine",t:"My expenses",b:S.claims.filter(c=>c.empId===S.me.empId&&c.status==="returned").length||0},{g:"Finance",k:"rec",t:"Records"}];
   return [{g:"Workspace",k:"dash",t:"Dashboard"},{k:"appr",t:"Approvals",b:pend},{k:"scan",t:"New expense"},
     {g:"Finance",k:"rec",t:"Records"},{k:"bal",t:"Deposits"},{k:"eled",t:"Employee ledger"},{k:"month",t:"Month-end"},{k:"act",t:"Activity"},
     {g:"Admin",k:"team",t:"Team"},{k:"setup",t:"Setup"}];
@@ -113,23 +114,23 @@ function render(soft){
   if(soft&&main.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   const nav=document.getElementById("nav");
   if(!S.me){ nav.replaceChildren(); document.getElementById("topctl").replaceChildren(); document.getElementById("ttl").textContent="Welcome"; document.getElementById("sub").textContent="";
-    document.getElementById("who").textContent="–"; document.getElementById("role").textContent=""; document.getElementById("av").textContent="·"; main.replaceChildren(viewOnboard()); return; }
+    document.getElementById("who").textContent="–"; document.getElementById("role").textContent=""; document.getElementById("av").textContent="·"; main.replaceChildren(S.cloud?viewCloudLogin():viewOnboard()); return; }
   if(isOffice()&&S.me.pinHash&&!S.unlocked){ nav.replaceChildren(); document.getElementById("topctl").replaceChildren(); document.getElementById("ttl").textContent="Locked"; document.getElementById("sub").textContent=""; main.replaceChildren(viewLock()); return; }
   const tabs=tabsDef(); if(!S.tab||!tabs.some(t=>t.k===S.tab)) S.tab=tabs[0].k;
   const items=[]; tabs.forEach(t=>{ if(t.g) items.push(h("div",{class:"navgrp",text:t.g}));
     items.push(h("button",{class:"navbtn"+(S.tab===t.k?" on":""),onclick:()=>{S.tab=t.k;S.msg=null;render();window.scrollTo(0,0);}},ic(t.k==="scan"?"scan":t.k),h("span",{text:t.t}),t.b?h("span",{class:"badge",text:t.b}):null)); });
   nav.replaceChildren(...items);
   document.querySelector(".brand b").textContent=S.cfg?.company||"Petty Cash";
-  const T=TITLES[S.tab]||["",""]; document.getElementById("ttl").textContent=(S.tab==="scan"&&isOffice())?"New expense (office)":T[0];
+  const T=TITLES[S.tab]||["",""]; document.getElementById("ttl").textContent=(S.tab==="scan"&&onBehalf())?"New expense (admin)":T[0];
   document.getElementById("sub").textContent=["dash","month"].includes(S.tab)?mLabel(S.month,true)+" · "+(S.cfg?.company||""):T[1];
   document.getElementById("topctl").replaceChildren(...topControls());
-  document.getElementById("who").textContent=S.me.name||"–"; document.getElementById("role").textContent=isOffice()?"Office / approver":"Employee"; document.getElementById("av").textContent=initials(S.me.name);
+  document.getElementById("who").textContent=S.me.name||"–"; document.getElementById("role").textContent=S.cloud?({admin:"Admin",approver:"Approver",employee:"Employee"}[S.me.role]||""):(isOffice()?"Office / approver":"Employee"); cloudChrome(); document.getElementById("av").textContent=initials(S.me.name);
   const v={scan:viewScan,mine:viewMine,appr:viewAppr,month:viewMonth,dash:viewDash,bal:viewBal,setup:viewSetup,rec:viewRec,act:viewAct,team:viewTeam,eled:viewLedger}[S.tab];
   const kids=[];
   if(S.volatile) kids.push(h("div",{class:"note bad"},"This browser window cannot save data (private mode?). Everything will be lost when you close it. Open the app in a normal window."));
   if(S.msg) kids.push(h("div",{class:"note"+(S.msg.bad?" bad":"")},S.msg.t));
   try{kids.push(v());}catch(e){kids.push(h("div",{class:"card"},"Something went wrong showing this page: "+e.message));console.error(e);}
-  kids.push(h("div",{class:"muted",style:"text-align:center;margin-top:24px;font-size:12px"},"Open source (MIT) · data stays on this device · ",h("a",{href:REPO_URL,target:"_blank",rel:"noopener",text:"View on GitHub"})));
+  kids.push(h("div",{class:"muted",style:"text-align:center;margin-top:24px;font-size:12px"},(S.cloud?"Open source (MIT) · shared database · ":"Open source (MIT) · data stays on this device · "),h("a",{href:REPO_URL,target:"_blank",rel:"noopener",text:"View on GitHub"})));
   main.replaceChildren(...kids);
 }
 
@@ -143,7 +144,8 @@ function viewOnboard(){
     stepRoot.replaceChildren(
       h("button",{class:"choice",onclick:officeForm},h("b",{text:"I run the petty cash (office / approver)"}),h("span",{class:"muted",text:"Set up the company ledger on this device. You approve claims, record deposits and close the month."})),
       h("button",{class:"choice",onclick:empForm},h("b",{text:"I am an employee"}),h("span",{class:"muted",text:"Scan receipts and send them to the office. Use the file the office sent you, or just enter your name."})),
-      h("div",{class:"muted",style:"margin-top:12px"},"Everything is stored in this browser only. Nothing is uploaded to any server."));
+      h("button",{class:"choice",onclick:connectForm},h("b",{text:"Connect a shared database (teams)"}),h("span",{class:"muted",text:"Employees sign in with an employee code and PIN from their own phones. The admin chooses who can approve. Needs a free Supabase project."})),
+      h("div",{class:"muted",style:"margin-top:12px"},"Single-device modes store everything in this browser only. Nothing is uploaded to any server."));
   };
   const officeForm=()=>{
     const f={company:"",name:"",pin:""}; const err=h("div",{class:"note bad",style:"display:none"});
@@ -159,6 +161,16 @@ function viewOnboard(){
           S.me={id:"me",mode:"office",empId,name:f.name.trim(),createdAt:nowIso()}; await saveCfg(); await saveMe(); await saveRoster({id:empId,name:f.name.trim(),position:"Office"});
           if(f.pin) await setPin(f.pin); S.unlocked=true; S.tab="dash"; render();
         }},"Create ledger"))));
+  };
+  const connectForm=()=>{
+    const f={url:"",key:""}; const err=h("div",{class:"note bad",style:"display:none"});
+    stepRoot.replaceChildren(h("div",{class:"card"},h("h2",{text:"Connect a shared database"}),err,
+      h("div",{class:"muted",style:"margin-bottom:8px"},"Follow SUPABASE_SETUP.md in the repository, then paste the two values from Project Settings > API."),
+      h("label",{style:"margin-top:0",text:"Project URL"}),h("input",{placeholder:"https://xxxx.supabase.co",oninput:e=>f.url=e.target.value.trim()}),
+      h("label",{text:"anon public key"}),h("input",{oninput:e=>f.key=e.target.value.trim()}),
+      h("div",{class:"row",style:"margin-top:16px"},h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:home},"Back"),
+        h("button",{class:"btn",onclick:()=>{ if(!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(f.url)||f.key.length<30){err.style.display="block";err.textContent="Check the URL (https://….supabase.co) and the anon public key.";return;}
+          try{localStorage.setItem("pct-cloud",JSON.stringify({url:f.url,key:f.key}));}catch(e){} location.href=location.pathname; }},"Connect"))));
   };
   const empForm=()=>{
     const f={name:""}; const err=h("div",{class:"note bad",style:"display:none"});

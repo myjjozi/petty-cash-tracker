@@ -155,6 +155,7 @@ async function mergeEmployee(fromId,toId){
   await logAct("merged employees",{supplier:from.name+" → "+to.name},""); toast(from.name+" merged into "+to.name+". Send "+to.name+" an update file so their phone follows.");
 }
 function viewTeam(){
+  if(S.cloud) return viewTeamCloud();
   const P=people(); const f={name:"",position:"",phone:""};
   const rows=P.map(p=>{const stat=p.claims.length;const used=p.claims.length||p.adv.length;const isMe=p.id===S.me.empId;
     return h("tr",{},h("td",{},h("div",{style:"display:flex;align-items:center;gap:10px"},h("div",{class:"avatar",style:"background:var(--accent-soft);color:var(--accent-deep);box-shadow:none;width:32px;height:32px",text:initials(p.name)}),
@@ -187,7 +188,7 @@ function viewSetup(){
     out.models=out.models.filter(x=>x.name.trim()).map(x=>({...x,name:x.name.trim(),id:x.id||("m"+Math.random().toString(36).slice(2,8))}));
     if(!out.categories.length) return toast("Keep at least one category.",true); if(!out.models.length) out.models=[{id:"general",name:"General"}];
     if(!(out.vatRate>=0&&out.vatRate<1)) return toast("VAT rate must be between 0 and 1 (0.15 = 15%).",true);
-    S.cfg=out; await saveCfg(); S.cfgEdit=null; toast("Setup saved. Send employees an update so their phones get the new categories.");
+    S.cfg=out; await saveCfg(); S.cfgEdit=null; toast(S.cloud?"Setup saved. Everyone sees it right away.":"Setup saved. Send employees an update so their phones get the new categories.");
   };
   const pinIn=h("input",{type:"password",inputmode:"numeric",placeholder:S.me.pinHash?"New PIN (leave empty to keep)":"4+ digits"});
   const restore=filePick("application/json,.json",false,async fs=>{try{const b=await readBundle(fs[0]);if(b.type!=="backup")throw new Error("This is not a backup file.");
@@ -196,7 +197,7 @@ function viewSetup(){
   const wipe=h("button",{class:"btn red",disabled:C.txt.trim().toUpperCase()!=="CLEAR",onclick:async()=>{
     for(const s of ["claims","advances","activity","blobs"]) await idb.clear(s); S.claims=[];S.advances=[];S.activity=[];S.clr=null;
     const a={id:uuid(),src:"cleanup",supplier:"Test data cleared",reason:"Cleared by "+S.me.name,deletedBy:S.me.name,deletedAt:nowIso(),total:0,status:"cleanup"}; S.audit.push(a); await idb.put("audit",a); toast("Claims, deposits, activity and receipts cleared. Employees and settings kept.");}},"Clear data");
-  return h("div",{},
+  const view=h("div",{},
     h("div",{class:"card"},h("h2",{text:"Company"}),h("div",{class:"row"},txt("Company","company"),txt("Serial prefix (e.g. RP gives RP-0001)","prefix")),
       h("div",{class:"row"},txt("Currency","currency"),txt("VAT rate (0.15 = 15%)","vatRate","number"),txt("Paid-through account name","paidThrough")),
       h("label",{style:"display:flex;gap:8px;align-items:center;color:var(--ink)"},h("input",{type:"checkbox",checked:c.enforceBalance,onchange:e=>{c.enforceBalance=e.target.checked;}}),"Warn when a claim exceeds the employee's balance")),
@@ -212,4 +213,6 @@ function viewSetup(){
       S.me.lastBackupAt?h("div",{class:"muted",style:"margin-top:8px",text:"Last backup: "+fmtAt(S.me.lastBackupAt)}):null),
     h("div",{class:"card"},h("h2",{text:"Clear test data"}),h("div",{class:"muted",style:"margin-bottom:8px"},"Removes claims, deposits, activity and receipts. Employees, settings and the deletion log stay."),
       h("label",{text:"Type CLEAR to confirm"}),h("input",{value:C.txt,style:"max-width:200px",oninput:e=>{C.txt=e.target.value;wipe.disabled=C.txt.trim().toUpperCase()!=="CLEAR";}}),h("div",{style:"margin-top:10px"},wipe)));
+  if(S.cloud){ for(let i=0;i<3;i++) view.lastElementChild.remove(); view.append(...cloudSetupCards()); }
+  return view;
 }
