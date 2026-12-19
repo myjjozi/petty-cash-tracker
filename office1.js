@@ -126,7 +126,7 @@ function viewDash(){
 }
 
 /* ---------- approvals ---------- */
-const needsUpdate=id=>{const r=S.roster[id];if(!r)return false;const sa=r.statementAt||"";const cl=claimsOf(id),ad=advOf(id);if(!cl.length&&!ad.length)return false;
+const needsUpdate=id=>{if(S.cloud)return false;const r=S.roster[id];if(!r)return false;const sa=r.statementAt||"";const cl=claimsOf(id),ad=advOf(id);if(!cl.length&&!ad.length)return false;
   return cl.some(c=>String(c.updatedAt||"")>sa)||ad.some(a=>String(a.at||"")>sa||String(a.editedAt||"")>sa);};
 async function sendStatement(id){
   try{const b=buildStatement(id); const r=await shareFile(bundleName("update",S.roster[id].name),jsonBlob(b),"Petty cash update – "+S.roster[id].name);
@@ -144,14 +144,15 @@ async function importFiles(fs){
   toast("Received – "+sum.join(" · "),bad>0&&sum.length===bad);
 }
 function statementCard(){
+  if(S.cloud) return null;
   const list=people().filter(p=>needsUpdate(p.id)&&p.id!==S.me.empId);
   if(!list.length) return null;
   return h("div",{class:"card"},h("h2",{text:"Employees waiting for an update"}),h("div",{class:"muted",style:"margin-bottom:8px"},"Decisions, serial numbers and balances reach each employee through one small file."),
     list.map(p=>h("div",{class:"sumrow",style:"align-items:center"},h("span",{},h("b",{text:p.name}),h("span",{class:"muted",text:"  balance "+money(p.b.avail)})),h("button",{class:"btn sm",style:"flex:0 0 auto",onclick:()=>sendStatement(p.id)},ic("send",14),"Send update"))));
 }
 function viewAppr(){
-  const imp=filePick("application/json,.json",true,importFiles);
-  const drop=h("div",{class:"drop",ondragover:e=>{e.preventDefault();drop.classList.add("over");},ondragleave:()=>drop.classList.remove("over"),ondrop:async e=>{e.preventDefault();drop.classList.remove("over");await importFiles([...e.dataTransfer.files]);}},
+  const imp=S.cloud?null:filePick("application/json,.json",true,importFiles);
+  const drop=S.cloud?null:h("div",{class:"drop",ondragover:e=>{e.preventDefault();drop.classList.add("over");},ondragleave:()=>drop.classList.remove("over"),ondrop:async e=>{e.preventDefault();drop.classList.remove("over");await importFiles([...e.dataTransfer.files]);}},
     h("div",{style:"font-weight:650;color:var(--ink);margin-bottom:6px",text:"Receive claims from employees"}),
     h("button",{class:"btn",onclick:()=>imp.click()},ic("inbox",16),"Open claims file(s)"),
     h("div",{class:"muted",style:"margin-top:8px",text:"Employees send a claims file by WhatsApp or email. Open it here, or drop it on this box."}));
@@ -168,7 +169,7 @@ function viewAppr(){
         const hist=(c.history||[]).concat([{at:nowIso(),by:S.me.name,action:kind,...(cm.trim()?{comment:cm.trim()}:{}),...(self&&kind==="approved"?{self:true}:{})}]);
         const n={...c,status:kind,history:hist,...(kind==="approved"?{categoryId:catSel,modelId:modSel,approvedBy:S.me.name,approvedAt:nowIso(),flags:f.map(x=>x.code)}:{})};
         await saveClaim(n); await logAct(kind,n,(self&&kind==="approved"?"SELF-APPROVED · ":"")+cm.trim());
-        toast(kind==="approved"?"Approved and locked.":kind==="returned"?"Returned to the employee.":"Rejected.");
+        toast(kind==="approved"?"Approved and locked.":kind==="returned"?"Returned to the employee.":"Rejected."); if(S.cloud&&typeof notifyModal==="function") setTimeout(()=>notifyModal(S.claims.find(x=>x.id===n.id)||n,kind),50);
       }catch(e){toast("Could not save ("+(e.message||"error")+")",true);}
     };
     return h("div",{class:"card"},h("div",{class:"item"},c.receipt?thumbFor(c.receipt):h("div",{class:"thumb muted",style:"display:grid;place-items:center;font-size:11px"},"no receipt"),
@@ -181,7 +182,7 @@ function viewAppr(){
       h("label",{text:"Comment (required to return or reject, to override a serious flag, or to approve your own expense)"}),h("input",{dir:"auto",oninput:e=>{cm=e.target.value;}}),
       h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},h("button",{class:"btn red",style:"flex:0 0 auto",onclick:()=>act("rejected")},"Reject"),h("button",{class:"btn amb",style:"flex:0 0 auto",onclick:()=>act("returned")},"Return"),h("button",{class:"btn",style:"flex:0 0 auto",onclick:()=>act("approved")},"Approve")));
   });
-  return h("div",{},h("div",{class:"card"},drop),statementCard(),cards.length?cards:emptyState("appr","All caught up","Nothing is waiting for approval."));
+  return h("div",{},drop?h("div",{class:"card"},drop):null,statementCard(),cards.length?cards:emptyState("appr","All caught up",S.cloud?"Nothing is waiting for approval. New claims appear here by themselves.":"Nothing is waiting for approval."));
 }
 
 /* ---------- records & receipts ---------- */
@@ -252,7 +253,7 @@ function viewRec(){
     document.getElementById("rcActs").replaceChildren(...[
       h("button",{class:"btn",disabled:!!R.busy||!target.some(c=>c.receipt),onclick:()=>downloadZip(target)},ic("file",16),"Receipts ZIP ("+target.filter(c=>c.receipt).length+")"),
       h("button",{class:"btn sec",disabled:!!R.busy,onclick:()=>exportList(target,"xlsx")},"Excel list"),h("button",{class:"btn sec",disabled:!!R.busy,onclick:()=>exportList(target,"csv")},"CSV list"),
-      sel.length?h("button",{class:"btn red sm",onclick:()=>openDelete(sel)},ic("trash",15),"Delete selected ("+sel.length+")"):null,
+      (sel.length&&isAdmin())?h("button",{class:"btn red sm",onclick:()=>openDelete(sel)},ic("trash",15),"Delete selected ("+sel.length+")"):null,
       h("span",{class:"muted",text:rows.length+" record"+(rows.length===1?"":"s")+" · "+S.cfg.currency+" "+money(sumT(rows))+(noR?" · "+noR+" without receipt":"")+(sel.length?" · "+sel.length+" selected":"")})].filter(Boolean));
     const head=h("tr",{},h("th",{style:"width:34px"},h("input",{type:"checkbox",checked:rows.length&&sel.length===rows.length,onchange:e=>{R.sel=e.target.checked?new Set(rows.map(c=>c.id)):new Set();draw();}})),
       ["Receipt","Serial","Date","Supplier","Employee","Category","Amount","Status",""].map((t,i)=>h("th",{text:t,class:i===6?"num":""})));
@@ -264,7 +265,7 @@ function viewRec(){
         h("td",{style:"white-space:nowrap;text-align:right"},h("div",{style:"display:flex;gap:6px;justify-content:flex-end;align-items:center"},
           c.receipt?h("button",{class:"btn sec sm",onclick:()=>downloadReceipt(c)},"Download"):null,
           c.status==="approved"?h("button",{class:"btn sec sm",style:"color:var(--bad)",title:"Reject this approved expense before it is posted",onclick:()=>openReject(c)},"Reject"):null,
-          !blk?h("button",{class:"iconbtn",style:"width:32px;height:32px;color:var(--bad)",title:"Delete",onclick:()=>openDelete([c])},ic("trash",16)):h("span",{class:"iconbtn",style:"width:32px;height:32px;opacity:.55",title:blk},ic("lock",15)))));});
+          !isAdmin()?null:!blk?h("button",{class:"iconbtn",style:"width:32px;height:32px;color:var(--bad)",title:"Delete",onclick:()=>openDelete([c])},ic("trash",16)):h("span",{class:"iconbtn",style:"width:32px;height:32px;opacity:.55",title:blk},ic("lock",15)))));});
     body.replaceChildren(...[rows.length?h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},head),h("tbody",{},trs))):h("div",{class:"empty"},ic("rec",36),h("div",{text:"No records match."})),
       rows.length>R.lim?h("button",{class:"btn sec",style:"margin-top:10px",onclick:()=>{R.lim+=100;draw();}},"Show more ("+(rows.length-R.lim)+" left)"):null].filter(Boolean));
   }
