@@ -142,7 +142,17 @@ function bulkCard(){
   };
   return h("div",{class:"card"},h("h2",{text:"Add many people at once"}),
     h("div",{class:"muted",style:"margin-bottom:8px"},"Paste one person per line: code, full name, position, phone, approver (yes/no). Each gets a random 6-digit PIN. Phone and position can be left empty."),ta,
-    h("div",{class:"row",style:"margin-top:10px"},h("button",{class:"btn",style:"flex:0 0 auto",disabled:S.busy,onclick:run},"Create all")));
+    h("div",{class:"row",style:"margin-top:10px"},h("button",{class:"btn",style:"flex:0 0 auto",disabled:S.busy,onclick:run},"Create all"),
+      h("button",{class:"btn sec",style:"flex:0 0 auto",disabled:S.busy,title:"Lost the PIN sheet? Give everyone a fresh PIN and get the sheet back",onclick:resetAll},"New PINs for everyone")));
+}
+async function resetAll(){
+  if(S.busy) return; const ppl=Object.values(S.roster).filter(p=>p.role!=="admin"&&p.active!==false&&p.code);
+  if(!ppl.length) return toast("No employees yet.",true);
+  if(!confirm("Give a NEW PIN to all "+ppl.length+" employees?\n\nTheir old PINs stop working straight away, including anyone who already changed their own PIN. Use this only before you have sent the codes out.")) return;
+  S.busy=true; const res=[];
+  for(let i=0;i<ppl.length;i++){ const p=ppl[i]; toast("Resetting "+(i+1)+" of "+ppl.length+": "+p.name+"…"); const pin=randPin();
+    try{ await CLOUD.resetPin(p.id,p.code,pin); res.push({code:p.code,name:p.name,position:p.position,phone:p.phone,approver:!!p.isApprover,pin,ok:true}); }catch(e){ res.push({code:p.code,name:p.name,phone:p.phone,pin:"",ok:false,err:e.message||String(e)}); } }
+  S.busy=false; S.bulkRes=res; S.msg={t:res.filter(r=>r.ok).length+" of "+res.length+" PINs reset. The sheet is at the top.",bad:res.some(r=>!r.ok)}; render(); window.scrollTo(0,0);
 }
 function bulkResultCard(){
   const r=S.bulkRes; if(!r) return null; const ok=r.filter(x=>x.ok); const msg=x=>inviteText(x.code,x.pin);
