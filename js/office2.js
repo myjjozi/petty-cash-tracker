@@ -4,6 +4,7 @@
 /* ---------- deposits & balances ---------- */
 const balLabel=b=>b.reimburse>0?"Reimburse "+money(b.reimburse):money(Math.max(0,b.avail))+" available";
 function depActs(a,name){
+  if(typeof isAdmin==="function"&&!isAdmin()) return null;
   return h("span",{style:"display:inline-flex;gap:6px;margin-left:6px;vertical-align:middle"},h("button",{class:"btn sec sm",onclick:()=>depEdit(a,name)},"Edit"),h("button",{class:"btn sec sm",style:"color:var(--bad)",onclick:()=>depDelete(a,name)},"Delete"));
 }
 function depEdit(a,name){
@@ -62,7 +63,7 @@ function viewBal(){
   return h("div",{},kp,h("div",{class:"card"},h("h2",{},"Employee balances",h("span",{class:"hint",text:"to date, all months"})),
       P.length?h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Employee","Deposited","Spent","Pending","Balance",""].map((t,i)=>h("th",{text:t,class:i>0&&i<5?"num":""})))),h("tbody",{},rows))):h("div",{class:"muted",text:"Add employees in Team first."}),
       h("div",{class:"muted",style:"margin-top:10px"},"Balance = deposits − approved and posted claims. A red amount means the employee paid out of pocket and the company must reimburse them. Pending claims are not counted until approved.")),
-    form,h("div",{class:"card"},h("h2",{},"Deposit history",h("span",{class:"hint",text:hist.length+" entries"})),
+    isAdmin()?form:null,h("div",{class:"card"},h("h2",{},"Deposit history",h("span",{class:"hint",text:hist.length+" entries"})),
       hist.length?h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Date","Employee","Type","Amount","Reference","Recorded by",""].map((t,i)=>h("th",{text:t,class:i===3?"num":""})))),h("tbody",{},hrows))):h("div",{class:"muted",text:"No deposits recorded yet."})));
 }
 
