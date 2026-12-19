@@ -161,3 +161,10 @@ svg text{font-family:var(--font);pointer-events:none}
   .s4.half{grid-column:span 12}
 }
 @media print{aside#side,#top,.btn,.iconbtn{display:none!important}.app{display:block}}
+
+/* searchable expense-type picker */
+.picker{position:relative}
+.pickdd{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;max-height:280px;overflow:auto;background:var(--surface,#fff);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px rgba(10,30,50,.18)}
+.pickopt{display:block;width:100%;text-align:start;padding:10px 14px;border:0;background:none;font:inherit;color:var(--ink);cursor:pointer;border-bottom:1px solid var(--line)}
+.pickopt:hover,.pickopt.on{background:var(--accent-soft);color:var(--accent-deep)}
+.pickopt:last-child{border-bottom:0}
