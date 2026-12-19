@@ -51,22 +51,35 @@ function thumbFor(id){
   }).catch(()=>holder.replaceWith(h("span",{class:"chip rejected",text:"Missing"})));
   return holder;
 }
-async function viewReceipt(id){
-  if(!id) return;
-  const body=h("div",{style:"max-height:78vh;overflow:auto;text-align:center"},h("div",{class:"muted",style:"padding:30px",text:"Loading receipt…"}));
-  const bg=modal("Receipt",[body],{wide:true});
+/* draws a receipt (image or PDF pages) into an element; used by the pop-up viewer and by the approval screen */
+async function drawReceipt(body,id,opt){
+  opt=opt||{}; const maxH=opt.maxH||"";
   try{
-    const b=await getBlob(id); if(!b) throw new Error("file not found on this device");
+    const b=await getBlob(id); if(!b) throw new Error("file not found – ask the employee to re-send it");
     const url=await blobUrl(id);
-    if(b.type!=="application/pdf"){body.replaceChildren(h("img",{src:url,alt:"receipt",style:"max-width:100%;border-radius:10px"}));return;}
+    if(b.type!=="application/pdf"){
+      body.replaceChildren(h("img",{src:url,alt:"receipt",style:"max-width:100%;"+(maxH?"max-height:"+maxH+";":"")+"border-radius:10px;border:1px solid var(--line);background:#fff;"+(opt.onclick?"cursor:zoom-in":""),onclick:opt.onclick||null}));return;}
     try{
       const lib=await import(CDN.pdf); lib.GlobalWorkerOptions.workerSrc=CDN.pdfWorker;
-      const pdf=await lib.getDocument({data:new Uint8Array(await b.arrayBuffer())}).promise; body.replaceChildren(); const N=Math.min(pdf.numPages,12);
+      const pdf=await lib.getDocument({data:new Uint8Array(await b.arrayBuffer())}).promise; body.replaceChildren(); const N=Math.min(pdf.numPages,opt.pages||12);
       for(let n=1;n<=N;n++){const pg=await pdf.getPage(n);const v0=pg.getViewport({scale:1});const w=Math.min(720,body.clientWidth||720);
         const vp=pg.getViewport({scale:(w/v0.width)*Math.min(2,window.devicePixelRatio||1)});const cv=document.createElement("canvas");cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
         cv.style.cssText="width:100%;border:1px solid var(--line);border-radius:8px;margin-bottom:10px;background:#fff";body.append(cv);await pg.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;}
     }catch(e){body.replaceChildren(h("div",{class:"note warn"},"The PDF preview could not load (no internet?). "),h("a",{href:url,target:"_blank",rel:"noopener",text:"Open the PDF in a new tab"}));}
-  }catch(e){body.replaceChildren(h("div",{class:"note bad",text:"This receipt could not be displayed ("+(e&&e.message||e)+")."}));}
+  }catch(e){body.replaceChildren(h("div",{class:"note bad"},"This receipt could not be displayed ("+(e&&e.message||e)+"). ",h("a",{href:"#",text:"Try again",onclick:ev=>{ev.preventDefault();body.replaceChildren(h("div",{class:"muted",style:"padding:20px",text:"Loading receipt…"}));drawReceipt(body,id,opt);}})));}
+}
+async function viewReceipt(id){
+  if(!id) return;
+  const body=h("div",{style:"max-height:78vh;overflow:auto;text-align:center"},h("div",{class:"muted",style:"padding:30px",text:"Loading receipt…"}));
+  modal("Receipt",[body],{wide:true});
+  await drawReceipt(body,id);
+}
+/* large inline receipt for the approver: the original invoice is always in front of them */
+function receiptPanel(id){
+  const body=h("div",{style:"text-align:center;overflow:auto"},h("div",{class:"muted",style:"padding:24px",text:"Loading the invoice…"}));
+  drawReceipt(body,id,{maxH:"60vh",pages:3,onclick:()=>viewReceipt(id)});
+  return h("div",{style:"margin:12px 0 4px"},h("div",{style:"display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px"},
+      h("b",{style:"font-size:13px",text:"Invoice / receipt uploaded by the employee"}),h("button",{class:"btn sec sm",style:"flex:0 0 auto",onclick:()=>viewReceipt(id)},"Open full size")),body);
 }
 async function downloadReceipt(c){
   const b=await getBlob(c.receipt); if(!b) return toast("Receipt file not found on this device.",true);

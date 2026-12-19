@@ -176,6 +176,7 @@ function viewAppr(){
       h("div",{class:"grow"},h("div",{style:"display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"},h("b",{style:"font-size:15.5px",text:c.supplier||"?"}),h("b",{class:"num",style:"font-size:17px",text:S.cfg.currency+" "+money(c.total)})),
         h("div",{class:"muted"},`${c.serial||""} · ${nm(c.empId)} · ${c.date} · Inv ${c.invoiceNo||"–"} · VAT ${money(c.vat)} · VAT no ${c.vatNo||"–"}`),
         h("div",{class:"muted"},c.notes||""),h("div",{style:"margin-top:4px"},flagEls(f)))),
+      c.receipt?receiptPanel(c.receipt):h("div",{class:"note warn",style:"margin:12px 0 4px",text:"No invoice or receipt was attached to this claim. Consider returning it so the employee can add one."}),
       h("div",{class:"row"},
         h("div",{},h("label",{text:"Category"}),h("select",{onchange:e=>{catSel=e.target.value;}},h("option",{value:"",text:"–"}),cats().map(x=>h("option",{value:x.id,text:x.name,selected:x.id===catSel})))),
         h("div",{},h("label",{text:"Business line"}),h("select",{onchange:e=>{modSel=e.target.value;}},h("option",{value:"",text:"–"}),models().map(x=>h("option",{value:x.id,text:x.name,selected:x.id===modSel}))))),
