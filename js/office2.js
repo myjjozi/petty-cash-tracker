@@ -88,8 +88,8 @@ function viewLedger(){
       h("td",{style:"text-align:right;white-space:nowrap"},e.proof?h("button",{class:"iconbtn",style:"width:30px;height:30px;display:inline-grid",title:"View document",onclick:()=>viewReceipt(e.proof)},ic("file",15)):null,e.adv?depActs(e.adv,cur.name):null));});
   const stm=ev.length?h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Date","Details","Status","In","Out","Balance",""].map((t,i)=>h("th",{text:t,class:i>2&&i<6?"num":""})))),h("tbody",{},rows.slice().reverse()))):h("div",{class:"empty"},h("div",{text:"No deposits or expenses for "+cur.name+" yet."}));
   return h("div",{},pick,kp,h("div",{class:"card"},h("h2",{},cur.name+" – ledger",h("span",{class:"hint",text:"newest first · pending claims are not deducted until approved"})),stm,
-    h("div",{style:"margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"},h("button",{class:"btn sec sm",onclick:()=>{S.tab="bal";render();}},"Record a deposit"),
-      cur.id!==S.me.empId?h("button",{class:"btn sec sm",onclick:()=>sendStatement(cur.id)},ic("send",14),"Send statement file"):null)));
+    isAdmin()?h("div",{style:"margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"},h("button",{class:"btn sec sm",onclick:()=>{S.tab="bal";render();}},"Record a deposit"),
+      cur.id!==S.me.empId?h("button",{class:"btn sec sm",onclick:()=>sendStatement(cur.id)},ic("send",14),"Send statement file"):null):null));
 }
 
 /* ---------- month-end ---------- */
