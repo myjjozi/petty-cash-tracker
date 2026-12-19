@@ -29,6 +29,7 @@ const CLOUD={
     if(/database error saving|unknown or already activated/i.test(m)) return "This code cannot be activated: it is not on the list, or it was already activated. Ask the admin.";
     if(/rate limit|too many/i.test(m)) return "Too many attempts. Wait a few minutes and try again.";
     if(/email not confirmed/i.test(m)) return "Setup problem: in Supabase turn OFF Authentication > Sign In / Providers > Email > Confirm email, then ask the admin to reset your PIN.";
+    if(/DUPLICATE_INVOICE/.test(m)) return m.replace(/^.*DUPLICATE_INVOICE:\s*/,"");
     if(/duplicate key|staff_code_uq/i.test(m)) return "That employee code is already used. Choose another.";
     if(/failed to fetch|networkerror|load failed/i.test(m)) return "No connection to the server. Check your internet and try again.";
     return m||"Something went wrong.";
@@ -67,7 +68,7 @@ const CLOUD={
   },
   async logout(){
     clearInterval(this.timer); await this.sb.auth.signOut().catch(()=>{});
-    try{localStorage.removeItem("pct-pins");}catch(e){} S.invite=null;S.bulkRes=null;S._stash=0;S.me=null;S.claims=[];S.advances=[];S.roster={};S.activity=[];S.audit=[];S.periods={};S.tab="";S.draft=null;this.sig="";this._bc={};render();
+    try{localStorage.removeItem("pct-pins");}catch(e){} S.invite=null;S.bulkRes=null;S._stash=0;S.me=null;S.claims=[];S.advances=[];S.roster={};S.activity=[];S.audit=[];S.periods={};S.limits={};S.tab="";S.draft=null;this.sig="";this._bc={};render();
   },
   async changePin(code,oldPin,newPin){
     const {error:e1}=await this.sb.auth.signInWithPassword({email:this.emailFor(code),password:this.pw(code,oldPin)});
@@ -87,8 +88,8 @@ const CLOUD={
       this.fetchAll("activity","id,data","at").then(a=>a.slice(0,1500)),this.fetchAll("audit","id,data","at").then(a=>a.slice(0,1500))]);
     const roster={}; st.forEach(r=>roster[r.id]=this.staffOf(r));
     const mine=st.find(r=>r.user_id===this.uid&&r.active!==false);
-    let cfg=null,periods={}; se.forEach(r=>{ if(r.id==="cfg") cfg=r.data; else if(r.id.startsWith("period:")){const m=r.id.slice(7);periods[m]={...r.data,id:m};} });
-    S.roster=roster; S.claims=cl.map(r=>r.data); S.advances=ad.map(r=>r.data); S.activity=ac.map(r=>r.data).reverse(); S.audit=au.map(r=>r.data).reverse(); S.periods=periods;
+    let cfg=null,periods={},limits={}; se.forEach(r=>{ if(r.id==="cfg") cfg=r.data; else if(r.id==="limits") limits=r.data||{}; else if(r.id.startsWith("period:")){const m=r.id.slice(7);periods[m]={...r.data,id:m};} });
+    S.roster=roster; S.claims=cl.map(r=>r.data); S.advances=ad.map(r=>r.data); S.activity=ac.map(r=>r.data).reverse(); S.audit=au.map(r=>r.data).reverse(); S.periods=periods; S.limits=limits;
     S.cfg=cfg||S.cfg||defaultCfg();
     if(mine){
       const role=mine.role==="admin"?"admin":mine.is_approver?"approver":"employee";
@@ -99,7 +100,7 @@ const CLOUD={
   },
   signature(){
     const t=[S.claims.map(c=>c.id+"|"+c.status+"|"+(c.updatedAt||"")).join(),S.advances.map(a=>a.id+"|"+a.amount+"|"+(a.editedAt||"")).join(),
-      Object.values(S.roster).map(r=>[r.id,r.name,r.isApprover,r.active,r.phone,r.position].join("|")).join(),JSON.stringify(S.cfg),Object.keys(S.periods).map(m=>m+S.periods[m].closed).join(),S.activity.length,S.audit.length].join("#");
+      Object.values(S.roster).map(r=>[r.id,r.name,r.isApprover,r.active,r.phone,r.position].join("|")).join(),JSON.stringify(S.cfg),JSON.stringify(S.limits||{}),Object.keys(S.periods).map(m=>m+S.periods[m].closed).join(),S.activity.length,S.audit.length].join("#");
     let x=0; for(let i=0;i<t.length;i++) x=(x*31+t.charCodeAt(i))|0; return x+":"+t.length;
   },
   async refresh(){
@@ -122,6 +123,7 @@ const CLOUD={
     if(s==="activity"||s==="audit"){ const {error}=await sb.from(s).insert({id:o.id,data:o}); if(error) throw error; return o; }
     if(s==="meta"){ if(o.id!=="cfg") return o; const {error}=await sb.from("settings").upsert({id:"cfg",data:o}); if(error) throw error; return o; }
     if(s==="periods"){ const {error}=await sb.from("settings").upsert({id:"period:"+o.id,data:o}); if(error) throw error; return o; }
+    if(s==="limits"){ const {error}=await sb.from("settings").upsert({id:"limits",data:o.data}); if(error) throw error; return o; }
     if(s==="roster"){ const {error}=await sb.from("staff").update({name:o.name,position:o.position||"",phone:o.phone||"",is_approver:!!o.isApprover,active:o.active!==false}).eq("id",o.id); if(error) throw error; return o; }
     throw new Error("Not available in shared mode");
   },
@@ -129,9 +131,15 @@ const CLOUD={
     const sb=this.sb;
     if(s==="claims"||s==="advances"){ const {error}=await sb.from(s).delete().eq("id",id); if(error) throw error; return; }
     if(s==="periods"){ const {error}=await sb.from("settings").delete().eq("id","period:"+id); if(error) throw error; return; }
+    if(s==="activity"||s==="audit"){ const {error}=await sb.from(s).delete().eq("id",id); if(error) throw error; return; }
     if(s==="blobs"){ await sb.storage.from("receipts").remove([id]); delete this._bc[id]; return; }
     if(s==="roster"){ const {error}=await sb.rpc("admin_delete_staff",{p_staff:id}); if(error) throw error; return; }
     throw new Error("Not available in shared mode");
+  },
+  /* ---- is this invoice number already claimed by anyone? (needs supabase/update7.sql; quietly skipped if not installed) ---- */
+  async invoiceCheck({invoiceNo,vatNo,supplier,excludeId}){
+    try{ const {data,error}=await this.sb.rpc("invoice_check",{p_invoice:invoiceNo||"",p_vat:vatNo||"",p_supplier:supplier||"",p_exclude:excludeId||""}); if(error) return null; return Array.isArray(data)?data:[]; }
+    catch(e){ return null; }
   },
   /* ---- receipt files ---- */
   async putBlob(blob){

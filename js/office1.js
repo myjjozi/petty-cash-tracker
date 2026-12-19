@@ -161,7 +161,7 @@ function viewAppr(){
     const f=flagsFor(c); let cm=""; let catSel=c.categoryId,modSel=c.modelId; const self=c.empId===S.me.empId;
     const act=async kind=>{
       if(kind!=="approved"&&!cm.trim()) return toast("Please write a short comment for the employee.",true);
-      if(kind==="approved"&&f.some(x=>x.hard)&&!cm.trim()) return toast("This claim has a serious flag. Write a comment explaining why you are approving it.",true);
+      if(kind==="approved"&&f.some(x=>x.hard&&x.code!=="noProj")&&!cm.trim()) return toast("This claim has a serious flag. Write a comment explaining why you are approving it.",true);
       if(kind==="approved"&&self&&!cm.trim()) return toast("This is your own expense. Write a comment before approving it – it is recorded as self-approved.",true);
       if(kind==="approved"&&isClosed(monthOf(c.date))) return toast("That period is closed.",true);
       if(kind==="approved"&&(!catSel||(!modSel&&models().length))) return toast("Choose category and business line first.",true);
@@ -176,6 +176,7 @@ function viewAppr(){
       h("div",{class:"grow"},h("div",{style:"display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"},h("b",{style:"font-size:15.5px",text:c.supplier||"?"}),h("b",{class:"num",style:"font-size:17px",text:S.cfg.currency+" "+money(c.total)})),
         h("div",{class:"muted"},`${c.serial||""} · ${nm(c.empId)} · ${c.date} · Inv ${c.invoiceNo||"–"} · VAT ${money(c.vat)} · VAT no ${c.vatNo||"–"}`),
         h("div",{class:"muted"},c.notes||""),h("div",{style:"margin-top:4px"},flagEls(f)))),
+      f.some(x=>x.hard&&x.code!=="noProj")?h("div",{class:"note bad",style:"margin:12px 0 4px"},h("b",{text:"⚠ Alert for the approver"}),f.filter(x=>x.hard&&x.code!=="noProj").map(x=>h("div",{style:"margin-top:4px",text:x.t}))):null,
       c.receipt?receiptPanel(c.receipt):h("div",{class:"note warn",style:"margin:12px 0 4px",text:"No invoice or receipt was attached to this claim. Consider returning it so the employee can add one."}),
       h("div",{class:"row"},
         h("div",{},h("label",{text:"Category"}),h("select",{onchange:e=>{catSel=e.target.value;}},h("option",{value:"",text:"–"}),cats().map(x=>h("option",{value:x.id,text:x.name,selected:x.id===catSel})))),
@@ -183,7 +184,10 @@ function viewAppr(){
       h("label",{text:"Comment (required to return or reject, to override a serious flag, or to approve your own expense)"}),h("input",{dir:"auto",oninput:e=>{cm=e.target.value;}}),
       h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},h("button",{class:"btn red",style:"flex:0 0 auto",onclick:()=>act("rejected")},"Reject"),h("button",{class:"btn amb",style:"flex:0 0 auto",onclick:()=>act("returned")},"Return"),h("button",{class:"btn",style:"flex:0 0 auto",onclick:()=>act("approved")},"Approve")));
   });
-  return h("div",{},drop?h("div",{class:"card"},drop):null,statementCard(),cards.length?cards:emptyState("appr","All caught up",S.cloud?"Nothing is waiting for approval. New claims appear here by themselves.":"Nothing is waiting for approval."));
+  const weekAgo=new Date(Date.now()-7*864e5).toISOString(); const dupAtt=S.cloud?S.activity.filter(a=>a.action==="duplicate blocked"&&String(a.at)>=weekAgo).sort((a,b)=>String(b.at).localeCompare(String(a.at))):[];
+  const dupBanner=dupAtt.length?h("div",{class:"note bad"},h("b",{text:"⚠ "+dupAtt.length+" duplicate invoice attempt"+(dupAtt.length>1?"s":"")+" blocked in the last 7 days"}),
+    dupAtt.slice(0,8).map(a=>h("div",{style:"margin-top:4px;font-weight:500",text:fmtAt(a.at)+" · "+(a.by||"?")+" tried to claim "+(a.supplier||"an invoice")+(a.total?" ("+money(a.total)+")":"")+" – "+(a.note||"")}))):null;
+  return h("div",{},dupBanner,drop?h("div",{class:"card"},drop):null,statementCard(),cards.length?cards:emptyState("appr","All caught up",S.cloud?"Nothing is waiting for approval. New claims appear here by themselves.":"Nothing is waiting for approval."));
 }
 
 /* ---------- records & receipts ---------- */

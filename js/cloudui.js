@@ -92,6 +92,36 @@ function inviteCard(){
       waBtn("Open in WhatsApp",digits,t,"btn sec","flex:0 0 auto"),
       h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{S.invite=null;stashSave();render();}},"Done")));
 }
+
+/* ---------- per-employee spending limit and assigned expense types (admin) ---------- */
+async function saveLimits(){ await idb.put("limits",{id:"limits",data:S.limits||{}}); }
+function limitCell(p){
+  const L=limitOf(p.id); const n=(L.cats||[]).length;
+  return h("div",{style:"min-width:170px"},
+    h("div",{style:"font-size:13px;font-weight:600",text:L.cap?money(L.cap)+" / "+(L.per==="day"?"day":"month"):"No limit"}),
+    h("div",{class:"muted",style:"font-size:12px",text:n?n+" expense type"+(n===1?"":"s")+" assigned":"All expense types"}),
+    h("button",{class:"btn sec sm",style:"margin-top:6px",onclick:()=>limitsModal(p)},"Set limit & types"));
+}
+function limitsModal(p){
+  const L={cap:limitOf(p.id).cap||"",per:limitOf(p.id).per||"month",cats:new Set(limitOf(p.id).cats||[])}; let q="";
+  const list=h("div",{style:"max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:12px"}); const cnt=h("div",{class:"muted",style:"margin:6px 0"});
+  const draw=()=>{const t=q.trim().toLowerCase(); const m=cats().filter(c=>!t||c.name.toLowerCase().includes(t)||String(c.account||"").toLowerCase().includes(t));
+    list.replaceChildren(...m.map(c=>h("label",{style:"display:flex;gap:10px;align-items:center;margin:0;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;color:var(--ink)"},h("input",{type:"checkbox",checked:L.cats.has(c.id),onchange:e=>{e.target.checked?L.cats.add(c.id):L.cats.delete(c.id);cnt.textContent=L.cats.size?L.cats.size+" assigned":"None ticked = all expense types allowed";}}),c.name)));
+    cnt.textContent=L.cats.size?L.cats.size+" assigned":"None ticked = all expense types allowed";};
+  const bg=modal("Limit and expense types – "+p.name,[
+    h("div",{class:"muted",style:"margin-bottom:8px"},"The limit counts every claim that is pending, approved or posted. When a claim would go over it, the employee cannot submit it."),
+    h("div",{class:"row"},h("div",{},h("label",{text:"Spending limit ("+(S.cfg.currency||"SAR")+") – leave empty for no limit"}),h("input",{type:"number",step:"0.01",inputmode:"decimal",value:L.cap,oninput:e=>{L.cap=e.target.value;}})),
+      h("div",{},h("label",{text:"Per"}),h("select",{onchange:e=>{L.per=e.target.value;}},h("option",{value:"month",text:"Month",selected:L.per!=="day"}),h("option",{value:"day",text:"Day",selected:L.per==="day"})))),
+    h("label",{text:"Expense types this person may use"}),h("input",{placeholder:"Search the list…",dir:"auto",oninput:e=>{q=e.target.value;draw();}}),cnt,list,
+    h("div",{class:"row",style:"margin-top:10px"},h("button",{class:"btn sec sm",style:"flex:0 0 auto",onclick:()=>{cats().forEach(c=>L.cats.add(c.id));draw();}},"Tick all"),h("button",{class:"btn sec sm",style:"flex:0 0 auto",onclick:()=>{L.cats.clear();draw();}},"Untick all")),
+    h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>bg.remove()},"Cancel"),
+      h("button",{class:"btn",style:"flex:0 0 auto",onclick:async()=>{
+        const cap=L.cap===""?0:+L.cap; if(!(cap>=0)) return toast("Enter the limit as a number.",true);
+        const all=L.cats.size===cats().length; S.limits=S.limits||{}; S.limits[p.id]={cap:cap||0,per:L.per,cats:all?[]:[...L.cats]};
+        try{ await saveLimits(); bg.remove(); toast("Saved for "+p.name+"."); }catch(e){ toast("Could not save ("+(e.message||e)+")",true); }
+      }},"Save"))],{wide:true});
+  draw();
+}
 function viewTeamCloud(){
   stashLoad(); setTimeout(stashSave,0);
   const P=Object.values(S.roster).map(p=>({...p,adv:advOf(p.id),claims:claimsOf(p.id),b:calcBal(advOf(p.id),claimsOf(p.id))})).sort((a,b)=>(a.role==="admin"?-1:0)-(b.role==="admin"?-1:0)||a.name.localeCompare(b.name));
@@ -104,6 +134,7 @@ function viewTeamCloud(){
           h("input",{value:p.position||"",placeholder:"Position",style:"margin-top:4px;min-width:160px;padding:6px 8px;font-size:12.5px",dir:"auto",onchange:e=>upd(p,{position:e.target.value.trim()})})))),
       h("td",{},h("div",{style:"font:650 13px ui-monospace,Consolas,monospace",text:p.code}),h("input",{value:p.phone||"",placeholder:"+966…",style:"margin-top:4px;min-width:120px;padding:6px 8px;font-size:12.5px",onchange:e=>upd(p,{phone:e.target.value.trim()},"Phone saved.")})),
       h("td",{},adm?h("span",{class:"chip posted",text:"Admin"}):h("label",{style:"display:flex;gap:8px;align-items:center;margin:0;color:var(--ink);cursor:pointer"},h("input",{type:"checkbox",checked:p.isApprover,onchange:e=>upd(p,{isApprover:e.target.checked},p.name+(e.target.checked?" can now approve claims.":" can no longer approve claims."))}),"Can approve")),
+      h("td",{},adm?h("span",{class:"muted",text:"–"}):limitCell(p)),
       h("td",{class:"num",text:p.claims.length}),h("td",{class:"num",style:"font-weight:650;color:"+balCls(p.b),text:p.b.reimburse>0?"−"+money(p.b.reimburse):money(Math.max(0,p.b.avail))}),
       h("td",{style:"text-align:right;white-space:nowrap"},
         !isMe&&!adm?h("button",{class:"btn sm",onclick:()=>resetPinModal(p)},"Reset PIN"):null,
@@ -128,7 +159,7 @@ function viewTeamCloud(){
   return h("div",{},inviteCard(),bulkResultCard(),
     h("div",{class:"card"},h("h2",{},"Employees",h("span",{class:"hint",text:P.filter(p=>p.active).length+" active"})),
       h("div",{class:"muted",style:"margin-bottom:10px"},"Each employee signs in with their code and PIN on their own phone. Tick “Can approve” for the people who may approve claims – everyone else can only submit and see their own expenses. Only you (admin) can record deposits, close months and change setup."),
-      h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Name","Code · phone","Role","Claims","Balance",""].map((t,i)=>h("th",{text:t,class:i===3||i===4?"num":""})))),h("tbody",{},rows))),addBox),
+      h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Name","Code · phone","Role","Limit · expense types","Claims","Balance",""].map((t,i)=>h("th",{text:t,class:i===4||i===5?"num":""})))),h("tbody",{},rows))),addBox),
     bulkCard());
 }
 

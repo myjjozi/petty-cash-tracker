@@ -60,6 +60,15 @@ async function logAct(action,c,note){
 /* ---------- lookups ---------- */
 const cats=()=>S.cfg?.categories||[], models=()=>S.cfg?.models||[];
 const catOf=id=>cats().find(c=>c.id===id), modelOf=id=>models().find(m=>m.id===id);
+/* per-employee limits (cloud): spending cap per day or month, and which expense types the person may use */
+const limitOf=id=>(S.limits&&S.limits[id])||{};
+const catsFor=id=>{const L=limitOf(id).cats,all=cats();if(!(L&&L.length)) return all;const m=all.filter(c=>L.includes(c.id));return m.length?m:all;};
+function capInfo(empId,date,excludeId){
+  const L=limitOf(empId),cap=+L.cap||0; if(!cap||!date) return null;
+  const per=L.per==="day"?"day":"month", key=per==="day"?date:monthOf(date);
+  const used=S.claims.filter(c=>c.empId===empId&&c.id!==excludeId&&["submitted","approved","posted"].includes(c.status)&&(per==="day"?c.date===key:monthOf(c.date)===key)).reduce((t,c)=>t+(+c.total||0),0);
+  return {cap,per,key,used:r2(used),left:r2(cap-used)};
+}
 const nm=id=>S.roster[id]?.name||S.claims.find(c=>c.empId===id)?.empName||("Employee …"+String(id||"").slice(-4));
 const STAT={submitted:"Pending",approved:"Approved",posted:"Posted",rejected:"Rejected",returned:"Returned"};
 const ADV_KIND={advance:"Deposit (transfer)",opening:"Opening balance",reimburse:"Reimbursement paid",return:"Cash returned"};
@@ -92,14 +101,18 @@ function flagsFor(c){
   if(inv){
     const same=others.filter(o=>norm(o.invoiceNo)===inv);
     const hard=same.find(o=>(c.vatNo&&norm(o.vatNo)===norm(c.vatNo))||norm(o.supplier)===norm(c.supplier));
-    if(hard) f.push({code:"dupInv",hard:true,t:`Duplicate invoice – already claimed by ${nm(hard.empId)} on ${hard.date} (${money(hard.total)})`});
-    else if(same[0]) f.push({code:"invSoft",t:`Invoice no. also used by another supplier (${same[0].supplier||"?"})`});
+    if(hard) f.push({code:"dupInv",hard:true,t:`DUPLICATE – invoice no. ${c.invoiceNo} was already uploaded by ${nm(hard.empId)} on ${hard.date} (${money(hard.total)}, ${hard.supplier||"no supplier"}). An invoice number can be claimed only once.`});
+    else if(same[0]) f.push({code:"invSoft",hard:!!(S.cloud&&S.me&&S.me.role!=="admin"),t:`Invoice no. ${c.invoiceNo} is already used by ${nm(same[0].empId)} (${same[0].supplier||"another supplier"}, ${same[0].date}) – an invoice number must not repeat`});
   }
   const pay=others.find(o=>o.empId===c.empId&&o.date===c.date&&o.categoryId===c.categoryId&&r2(o.total)===r2(total)&&total>0);
   if(pay) f.push({code:"dupPay",t:"Possible duplicate payment – same employee, date, type and amount as another claim"});
   if(vat>0&&!validVat(c.vatNo)) f.push({code:"vat",t:"VAT claimed but supplier VAT no. is missing or not a valid 15-digit KSA number"});
   else if(vat>0&&Math.abs(vat-total*rate/(1+rate))>0.1) f.push({code:"vat",t:`VAT ${money(vat)} differs from ${money(total*rate/(1+rate))} expected at ${rate*100}%`});
   else if(vat===0&&validVat(c.vatNo)) f.push({code:"vat0",t:"Supplier has a VAT no. but VAT is 0 – check the receipt"});
+  const strict=!!(S.cloud&&S.me&&S.me.role!=="admin");
+  if(models().length>1&&!c.modelId) f.push({code:"noProj",hard:true,t:"Choose the project / business line – it is required on every expense"});
+  { const L=limitOf(c.empId); if(c.categoryId&&L.cats&&L.cats.length&&!L.cats.includes(c.categoryId)) f.push({code:"catNo",hard:strict,t:"This expense type is not assigned to this employee"});
+    const ci=capInfo(c.empId,c.date,c.id); if(ci&&total>0&&ci.used+total>ci.cap+0.005) f.push({code:"cap",hard:strict,t:`Over the ${ci.per==="day"?"daily":"monthly"} limit – limit ${money(ci.cap)}, already used ${money(ci.used)} for ${ci.key}, this claim ${money(total)}`}); }
   if(!c.receipt) f.push({code:"noRcpt",hard:!!(S.cloud&&S.me&&S.me.role!=="admin"),t:"No receipt attached – photograph or upload the invoice first"});
   if(!c.supplier||!c.date||!(total>0)||!c.categoryId) f.push({code:"miss",hard:true,t:"Missing supplier, date, amount or category"});
   if(c.date&&c.date>today()) f.push({code:"future",hard:true,t:"Receipt date is in the future"});

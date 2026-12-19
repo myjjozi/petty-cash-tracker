@@ -104,20 +104,24 @@ function viewMonth(){
   const kp=h("div",{class:"kpis"},h("div",{class:"kpi"},h("b",{text:money(sumT(L.filter(c=>["approved","posted"].includes(c.status))))}),h("span",{text:"Approved this month"})),h("div",{class:"kpi"},h("b",{text:money(sumT(posted))}),h("span",{text:"Posted"})),
     h("div",{class:"kpi"},h("b",{text:money(sumT(toPost))}),h("span",{text:"Waiting to post"})),h("div",{class:"kpi"},h("b",{style:"color:var(--"+(pend.length?"bad":"ok")+")",text:pend.length}),h("span",{text:"Still unapproved"})));
   const nNoR=toPost.filter(c=>!c.receipt).length, nNoAcc=toPost.filter(c=>!acctFor(c)).length;
+  const nNoProj=toPost.filter(c=>!c.modelId).length, selNoProj=sel.filter(c=>!c.modelId).length;
   const checks=[[pend.length===0,"Every claim for the month is decided",`${pend.length} claim(s) dated ${m} are still waiting for approval or correction`],
     [nNoR===0,"All approved claims have a receipt",`${nNoR} approved claim(s) have no receipt`],
+    [nNoProj===0,"Every claim has a project","${nNoProj} approved claim(s) have no project – choose it in the table below before posting"],
     [nNoAcc===0,"Every claim has an accounting account",`${nNoAcc} claim(s) have no account – type it below or set it for the category in Setup`]];
   const chk=h("div",{class:"card"},h("h2",{text:"Month-end checklist"}),checks.map(([ok,t,b])=>h("div",{class:"check"},h("span",{class:"dot "+(ok?"ok":"warn")}),h("span",{text:ok?t:b}))));
   const rows=toPost.map(c=>h("tr",{},h("td",{},h("input",{type:"checkbox",checked:!P.off.has(c.id),onchange:e=>{e.target.checked?P.off.delete(c.id):P.off.add(c.id);render();}})),
     h("td",{text:c.date}),h("td",{},c.supplier||"?",h("div",{class:"muted"},nm(c.empId)+(c.invoiceNo?" · "+c.invoiceNo:""))),h("td",{class:"num",text:money(c.total)}),h("td",{class:"num",text:money(c.vat)}),
+    h("td",{},h("select",{style:c.modelId?"":"border-color:var(--bad)",onchange:async e=>{await saveClaim({...c,modelId:e.target.value});}},h("option",{value:"",text:"– choose –"}),models().map(m=>h("option",{value:m.id,text:m.name,selected:c.modelId===m.id})))),
     h("td",{},h("input",{value:c.account||"",placeholder:acctOf(c)||"Account code / name",dir:"auto",onchange:async e=>{await saveClaim({...c,account:e.target.value.trim()});}}))));
-  const tbl=toPost.length?h("div",{class:"card"},h("h2",{text:"Approved – ready for your accounting system"}),h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["","Date","Supplier","Total","VAT","Account (override)"].map(t=>h("th",{text:t,class:t==="Total"||t==="VAT"?"num":""})))),h("tbody",{},rows)))):h("div",{class:"card muted"},"Nothing waiting to post for "+m+".");
+  const tbl=toPost.length?h("div",{class:"card"},h("h2",{text:"Approved – ready for your accounting system"}),h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["","Date","Supplier","Total","VAT","Project","Account (override)"].map(t=>h("th",{text:t,class:t==="Total"||t==="VAT"?"num":""})))),h("tbody",{},rows)))):h("div",{class:"card muted"},"Nothing waiting to post for "+m+".");
   const exp=toPost.length?h("div",{class:"card"},h("h2",{text:"Post to your accounting system"}),
     h("div",{},`${sel.length} expense(s) · ${S.cfg.currency} ${money(sumT(sel))} (VAT ${money(sumV(sel))}) · paid from ${S.cfg.paidThrough||"Petty Cash"}`),
+    selNoProj?h("div",{class:"note bad",style:"margin:8px 0"},selNoProj+" selected expense(s) have no project. A project is required before posting – choose it in the table above."):null,
     h("div",{class:"muted",style:"margin:6px 0 10px"},"Download the list, enter or import it as cash expenses in Zoho, Wafeq, QuickBooks, Odoo or any system, then come back and mark them as posted so they cannot be exported twice."),
-    h("div",{class:"row"},h("button",{class:"btn",style:"flex:0 0 auto",disabled:!sel.length,onclick:()=>saveBlob("petty-cash-"+m+".csv",new Blob([csvFor(EXP_HEAD,expRows(sel))],{type:"text/csv"}))},"Download CSV"),
-      h("button",{class:"btn sec",style:"flex:0 0 auto",disabled:!sel.length,onclick:()=>saveBlob("petty-cash-"+m+".xlsx",buildXlsx(EXP_HEAD,expRows(sel),new Set([6,7,8]),"Cash expenses"))},"Download Excel"),
-      h("button",{class:"btn amb",style:"flex:0 0 auto",disabled:!sel.length,onclick:()=>confirmBox("Mark as posted?",sel.length+" expense(s), "+S.cfg.currency+" "+money(sumT(sel))+". Do this only after they are entered in your accounting system.","Mark as posted",async()=>{
+    h("div",{class:"row"},h("button",{class:"btn",style:"flex:0 0 auto",disabled:!sel.length||selNoProj>0,onclick:()=>saveBlob("petty-cash-"+m+".csv",new Blob([csvFor(EXP_HEAD,expRows(sel))],{type:"text/csv"}))},"Download CSV"),
+      h("button",{class:"btn sec",style:"flex:0 0 auto",disabled:!sel.length||selNoProj>0,onclick:()=>saveBlob("petty-cash-"+m+".xlsx",buildXlsx(EXP_HEAD,expRows(sel),new Set([6,7,8]),"Cash expenses"))},"Download Excel"),
+      h("button",{class:"btn amb",style:"flex:0 0 auto",disabled:!sel.length||selNoProj>0,onclick:()=>confirmBox("Mark as posted?",sel.length+" expense(s), "+S.cfg.currency+" "+money(sumT(sel))+". Do this only after they are entered in your accounting system.","Mark as posted",async()=>{
         for(const c of sel){await saveClaim({...c,status:"posted",postedAt:nowIso(),postedBy:S.me.name,history:(c.history||[]).concat([{at:nowIso(),by:S.me.name,action:"posted"}])});await logAct("posted",c);}
         S.month_={}; toast(sel.length+" expense(s) marked as posted.");})},"Mark selected as posted"))):null;
   const postedCard=posted.length?h("div",{class:"card"},h("h2",{text:"Already posted ("+posted.length+")"}),
@@ -130,17 +134,27 @@ function viewMonth(){
 async function setClosed(m,v){const p={id:m,closed:v,by:S.me.name,at:nowIso()};S.periods[m]=p;await idb.put("periods",p);await logAct(v?"closed month":"re-opened month",{date:m},"");toast(v?"Month closed.":"Month re-opened.");}
 
 /* ---------- activity ---------- */
-const ACT_LABEL={submitted:"Submitted",resubmitted:"Resubmitted",withdrawn:"Withdrew",approved:"Approved",returned:"Returned",rejected:"Rejected",received:"Received file","received again":"Received correction",posted:"Posted",unposted:"Undid posting",deleted:"Deleted",deposit:"Recorded deposit","deposit edited":"Edited deposit","closed month":"Closed month","re-opened month":"Re-opened month"};
+const ACT_LABEL={submitted:"Submitted",resubmitted:"Resubmitted",withdrawn:"Withdrew",approved:"Approved",returned:"Returned",rejected:"Rejected",received:"Received file","received again":"Received correction",posted:"Posted",unposted:"Undid posting",deleted:"Deleted",deposit:"Recorded deposit","deposit edited":"Edited deposit","closed month":"Closed month","re-opened month":"Re-opened month","duplicate blocked":"Duplicate blocked"};
 function viewAct(){
   const A=S.act; const who=[...new Set(S.activity.map(a=>a.by))].sort();
   const rows=S.activity.filter(a=>(!A.who||a.by===A.who)&&(A.action==="all"||a.action===A.action)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
-  const acts=["all","submitted","received","approved","returned","rejected","posted","deposit","deposit edited","deleted"];
+  const acts=["all","submitted","received","approved","returned","rejected","posted","deposit","deposit edited","deleted","duplicate blocked"];
   const tools=h("div",{class:"card"},h("div",{class:"row",style:"align-items:flex-end"},
     h("div",{style:"flex:0 0 260px"},h("label",{style:"margin-top:0",text:"Person"}),h("select",{onchange:e=>{A.who=e.target.value;render();}},h("option",{value:"",text:"Everyone"}),who.map(u=>h("option",{value:u,text:u,selected:A.who===u})))),
     h("div",{},h("label",{style:"margin-top:0",text:"Action"}),h("div",{class:"pills"},acts.map(k=>h("button",{class:"pill"+(A.action===k?" on":""),onclick:()=>{A.action=k;render();}},k==="all"?"All":(ACT_LABEL[k]||k)))))));
-  const tbl=rows.length?h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["When","Who","Did","Employee","Supplier","Amount","Note"].map((t,i)=>h("th",{text:t,class:i===5?"num":""})))),
-    h("tbody",{},rows.slice(0,200).map(a=>h("tr",{},h("td",{style:"white-space:nowrap",text:fmtAt(a.at)}),h("td",{style:"font-weight:600",text:a.by}),
-      h("td",{},h("span",{class:"chip "+(a.action==="approved"?"approved":a.action==="rejected"||a.action==="deleted"?"rejected":a.action==="posted"?"posted":"submitted"),text:ACT_LABEL[a.action]||a.action})),
+  const adm=isAdmin(); A.sel=A.sel||new Set(); const shown=rows.slice(0,200);
+  const delSel=()=>{ const ids=[...A.sel]; if(!ids.length) return;
+    confirmBox("Delete "+ids.length+" activity entr"+(ids.length===1?"y":"ies")+"?","They are removed from the Activity list for everyone. The deletion itself is recorded in the deletion log.","Delete",async()=>{
+      try{ for(const id of ids){ await idb.del("activity",id); } S.activity=S.activity.filter(a=>!A.sel.has(a.id));
+        const au={id:uuid(),claimId:"",src:"activity",serial:"",supplier:"Activity log – "+ids.length+" entr"+(ids.length===1?"y":"ies")+" deleted",invoiceNo:"",date:today(),total:0,vat:0,empId:"",status:"cleanup",receipt:"",reason:"Deleted from Activity",deletedBy:S.me.name,deletedAt:nowIso()};
+        S.audit.push(au); await idb.put("audit",au).catch(()=>{}); A.sel=new Set(); toast(ids.length+" activity entr"+(ids.length===1?"y":"ies")+" deleted."); }
+      catch(e){ toast("Could not delete ("+(e.message||e)+")",true); } },true); };
+  const adminBar=adm&&rows.length?h("div",{style:"display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"},
+    h("button",{class:"btn sec sm",onclick:()=>{shown.forEach(a=>A.sel.add(a.id));render();}},"Select all shown"),h("button",{class:"btn sec sm",onclick:()=>{A.sel=new Set();render();}},"Select none"),
+    h("button",{class:"btn red sm",disabled:!A.sel.size,onclick:delSel},"Delete selected"+(A.sel.size?" ("+A.sel.size+")":"")),h("span",{class:"muted",text:"Use this to clean out test entries."})):null;
+  const tbl=rows.length?h("div",{class:"tbl-wrap"},adminBar,h("table",{},h("thead",{},h("tr",{},(adm?[""]:[]).concat(["When","Who","Did","Employee","Supplier","Amount","Note"]).map((t,i)=>h("th",{text:t,class:i===(adm?6:5)?"num":""})))),
+    h("tbody",{},shown.map(a=>h("tr",{},adm?h("td",{},h("input",{type:"checkbox",checked:A.sel.has(a.id),onchange:e=>{e.target.checked?A.sel.add(a.id):A.sel.delete(a.id);render();}})):null,h("td",{style:"white-space:nowrap",text:fmtAt(a.at)}),h("td",{style:"font-weight:600",text:a.by}),
+      h("td",{},h("span",{class:"chip "+(a.action==="approved"?"approved":a.action==="rejected"||a.action==="deleted"||a.action==="duplicate blocked"?"rejected":a.action==="posted"?"posted":"submitted"),text:ACT_LABEL[a.action]||a.action})),
       h("td",{text:a.owner?nm(a.owner):"–"}),h("td",{text:a.supplier||"–"}),h("td",{class:"num",text:a.total?money(a.total):"–"}),h("td",{class:"muted",text:a.note||""}))))))
     :h("div",{class:"empty"},ic("rec",36),h("div",{text:"No activity yet. Every received claim, approval, rejection, deposit and deletion will appear here."}));
   return h("div",{},tools,h("div",{class:"card"},h("h2",{},"Activity",h("span",{class:"hint",text:rows.length+" event"+(rows.length===1?"":"s")})),tbl));

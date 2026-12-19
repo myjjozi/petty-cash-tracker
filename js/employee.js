@@ -2,7 +2,7 @@
 "use strict";
 
 function newDraft(){return {id:null,blob:null,preview:null,isPdf:false,receiptId:null,date:today(),supplier:"",vatNo:"",invoiceNo:"",total:"",vat:"",vatTouched:false,categoryId:"",modelId:"",notes:"",
-  busy:"",prog:0,auto:{},usedQr:false,usedOcr:false,err:"",editing:false,rev:1,history:null,createdAt:null,serial:null,empId:null};}
+  busy:"",prog:0,auto:{},dup:null,dupLogged:"",usedQr:false,usedOcr:false,err:"",editing:false,rev:1,history:null,createdAt:null,serial:null,empId:null};}
 
 const unsentClaims=()=>S.cloud?[]:S.claims.filter(c=>c.empId===S.me?.empId&&c.status==="submitted"&&!c.sentAt);
 
@@ -19,7 +19,7 @@ function applyScan(d,res,force){
   if(f.date&&(force||d.date===today()||!d.auto.date)){d.date=f.date;d.auto.date=true;}
   if(f.total!=null&&(force||!d.total)){d.total=String(f.total);d.auto.total=true;}
   if(f.vat!=null&&(force||!d.vatTouched)){d.vat=String(f.vat);d.vatTouched=true;d.auto.vat=true;}
-  if(f.categoryId&&!d.categoryId){d.categoryId=f.categoryId;d.auto.categoryId=true;}
+  if(f.categoryId&&!d.categoryId&&catsFor(onBehalf()?d.empId:S.me?.empId).some(x=>x.id===f.categoryId)){d.categoryId=f.categoryId;d.auto.categoryId=true;}
   /* same VAT number seen before -> use the supplier name already on file (consistent names, fixes poor text reading) */
   if(!(f.from&&f.from.supplier==="qr")){ const known=knownSupplier(d.vatNo); if(known&&(!d.supplier||d.auto.supplier||force)){d.supplier=known;d.auto.supplier=true;} }
   d.usedQr=d.usedQr||res.usedQr; d.usedOcr=d.usedOcr||res.usedOcr||!!res.usedText;
@@ -31,7 +31,7 @@ async function onFile(file){
   let res; try{res=await scanReceipt(file,{ocr:"auto",onProgress:(t,p)=>{d.busy=t;d.prog=p;updProg();}});}catch(e){res={fields:null,error:"Could not read this file: "+(e.message||e)};}
   const img=res.image||file;
   d.blob=isPdf?file:img; d.isPdf=isPdf; d.receiptId=null; if(d.preview&&d.preview.startsWith("blob:")) URL.revokeObjectURL(d.preview); d.preview=URL.createObjectURL(img);
-  applyScan(d,res,false); d.err=res.error||""; d.busy=""; d.prog=0; render();
+  applyScan(d,res,false); d.err=res.error||""; d.busy=""; d.prog=0; render(); scheduleDupCheck();
 }
 async function ocrNow(){
   const d=S.draft; if(!d||!d.blob||d.busy) return; d.busy="Reading text…"; d.prog=0.05; render();
@@ -56,6 +56,45 @@ async function openCamera(fallbackInput){
   catch(e){msg.textContent="The camera could not start ("+(e.name||"blocked")+"). Allow camera access for this page, or choose a file.";}
 }
 
+/* ---------- is this invoice number already claimed? (asks the shared database, so it also catches other employees) ---------- */
+let _dupT=null;
+function scheduleDupCheck(){
+  const d=S.draft; if(!S.cloud||!d) return; clearTimeout(_dupT);
+  const inv=(d.invoiceNo||"").trim(); if(!inv){ if(d.dup){d.dup=null;updScanFlags();} return; }
+  _dupT=setTimeout(async()=>{
+    const r=await CLOUD.invoiceCheck({invoiceNo:inv,vatNo:latin(d.vatNo||"").replace(/\s/g,""),supplier:(d.supplier||"").trim(),excludeId:d.id||""});
+    if(S.draft!==d||(d.invoiceNo||"").trim()!==inv) return;
+    const hit=r&&r.find(x=>x.blocks); d.dup=hit||null;
+    if(hit&&d.dupLogged!==inv){ d.dupLogged=inv; logAct("duplicate blocked",{id:"",supplier:d.supplier,total:+d.total||0,date:d.date,empId:onBehalf()?d.empId:S.me.empId},"Invoice no. "+inv+" was already uploaded by "+hit.by+" on "+(hit.date||"?")+" ("+(hit.serial||"")+")").catch(()=>{}); }
+    updScanFlags();
+  },450);
+}
+function scanFlags(c){
+  const f=flagsFor(c).filter(x=>x.code!=="miss"||c.total>0||S.draft.total!==""||c.supplier); const d=S.draft;
+  if(d&&d.dup&&!f.some(x=>x.code==="dupInv")) f.unshift({code:"dupInv",hard:true,t:"DUPLICATE – invoice no. "+c.invoiceNo+" was already uploaded by "+d.dup.by+" on "+(d.dup.date||"?")+" ("+money(d.dup.total)+(d.dup.supplier?", "+d.dup.supplier:"")+"). An invoice number can be claimed only once."});
+  return f;
+}
+/* searchable expense-type picker: only the types assigned to this employee */
+function catPicker(d,A,empId){
+  const list=catsFor(empId); const cur=()=>catOf(d.categoryId);
+  const inp=h("input",{placeholder:"Click, then search or choose the expense type…",value:cur()?cur().name:"",dir:"auto",autocomplete:"off",class:A.categoryId&&d.categoryId?"auto":""});
+  const dd=h("div",{class:"pickdd hide"});
+  const pick=c=>{d.categoryId=c.id;A.categoryId=false;inp.value=c.name;inp.classList.remove("auto");dd.classList.add("hide");updScanFlags();};
+  const match=q=>{const t=(q||"").trim().toLowerCase();return list.filter(c=>!t||c.name.toLowerCase().includes(t)||String(c.account||"").toLowerCase().includes(t));};
+  const draw=q=>{const m=match(q);dd.replaceChildren(...(m.length?m.map(c=>h("button",{type:"button",class:"pickopt"+(c.id===d.categoryId?" on":""),onmousedown:e=>{e.preventDefault();pick(c);}},c.name)):[h("div",{class:"muted",style:"padding:10px 12px",text:list.length?"No match – try another word":"No expense types are assigned to you yet. Ask the admin."})]));};
+  inp.onfocus=()=>{inp.select();draw("");dd.classList.remove("hide");};
+  inp.oninput=()=>{draw(inp.value);dd.classList.remove("hide");};
+  inp.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();const m=match(inp.value);if(m[0])pick(m[0]);}};
+  inp.onblur=()=>setTimeout(()=>{dd.classList.add("hide");inp.value=cur()?cur().name:"";},160);
+  return h("div",{},h("div",{class:"picker"},inp,dd),h("div",{class:"muted",style:"margin-top:4px",text:list.length+" expense type"+(list.length===1?"":"s")+" available to choose from"}));
+}
+function limitBar(empId,date,exclude){
+  if(!S.cloud||!empId) return null; const b=balanceOf(empId); const ci=capInfo(empId,date||today(),exclude);
+  const parts=["Deposited to you: "+money(b.funded),(b.balance<0?"Reimbursement due to you: "+money(-b.balance):"Available: "+money(b.balance))];
+  if(ci) parts.push((ci.per==="day"?"Daily":"Monthly")+" limit "+money(ci.cap)+" · used "+money(ci.used)+" · left "+money(Math.max(0,ci.left)));
+  return h("div",{class:"note",style:"margin:0 0 12px",text:parts.join("   |   ")});
+}
+
 /* ---------- the new-expense form ---------- */
 function draftClaim(){
   const d=S.draft; const total=r2(d.total),vat=r2(d.vat); const empId=onBehalf()?d.empId:S.me.empId;
@@ -64,10 +103,10 @@ function draftClaim(){
 }
 function updScanFlags(){
   const box=document.getElementById("scanFlags"); if(!box||!S.draft) return;
-  const c=draftClaim(); const f=flagsFor(c).filter(x=>x.code!=="miss"||c.total>0||S.draft.total!==""||c.supplier);
+  const c=draftClaim(); const f=scanFlags(c);
   box.replaceChildren(...(f.length?flagEls(f):[h("span",{class:"flag okf",text:"✓ No problems found"})]));
   const net=document.getElementById("netTxt"); if(net) net.textContent="Net "+money(c.net)+" + VAT "+money(c.vat);
-  const btn=document.getElementById("subBtn"); if(btn) btn.disabled=flagsFor(c).some(x=>x.hard)||S.busy||!!S.draft.busy;
+  const btn=document.getElementById("subBtn"); if(btn) btn.disabled=scanFlags(c).some(x=>x.hard)||S.busy||!!S.draft.busy;
 }
 function viewScan(){
   if(!S.draft) S.draft=newDraft(); const d=S.draft; const rate=S.cfg?.vatRate??0.15; const A=d.auto||{};
@@ -75,7 +114,7 @@ function viewScan(){
     oninput:e=>{d[key]=e.target.value;A[key]=false;e.target.classList.remove("auto");
       if(key==="total"&&!d.vatTouched){d.vat=validVat(d.vatNo)&&+d.total>0?String(r2(d.total*rate/(1+rate))):"0";const v=document.getElementById("vatIn");if(v)v.value=d.vat;}
       if(key==="vatNo"&&!d.vatTouched&&+d.total>0){d.vat=validVat(d.vatNo)?String(r2(d.total*rate/(1+rate))):"0";const v=document.getElementById("vatIn");if(v)v.value=d.vat;}
-      if(key==="vat")d.vatTouched=true;updScanFlags();}}));
+      if(key==="vat")d.vatTouched=true;updScanFlags();if(key==="invoiceNo"||key==="supplier"||key==="vatNo")scheduleDupCheck();}}));
   const file=h("input",{type:"file",accept:"image/*,application/pdf",capture:"environment",class:"hide",onchange:e=>{const f=e.target.files[0];e.target.value="";if(f)onFile(f);}});
   const pick=h("input",{type:"file",accept:"image/*,application/pdf",class:"hide",onchange:e=>{const f=e.target.files[0];e.target.value="";if(f)onFile(f);}});
   const status=d.busy?h("div",{class:"grow"},h("div",{class:"muted",id:"scanMsg",text:d.busy}),h("div",{class:"prog"},h("i",{id:"scanProg",style:"width:"+Math.round((d.prog||0)*100)+"%"})))
@@ -86,14 +125,15 @@ function viewScan(){
     d.preview?h("div",{class:"item"},d.isPdf?PDFTILE(null):h("img",{class:"thumb",src:d.preview,alt:"receipt"}),status):null,
     h("button",{class:"btn big",style:"margin-top:"+(d.preview?"12px":"0"),disabled:!!d.busy,onclick:()=>openCamera(file)},ic("scan",26),d.preview?"Retake receipt":"Scan receipt"),
     h("div",{class:"muted",style:"margin:8px 0"},"Take a clear photo of the receipt. The details are filled in for you – just check and submit. ",h("a",{href:"#",onclick:e=>{e.preventDefault();pick.click();}},"Choose a photo or PDF instead")),file,pick);
-  const catBtns=h("div",{class:"cats"},cats().map(c=>h("button",{class:(d.categoryId===c.id?"on ":"")+(A.categoryId&&d.categoryId===c.id?"auto":""),onclick:()=>{d.categoryId=c.id;A.categoryId=false;render();}},c.name)));
+  const eidNow=onBehalf()?d.empId:S.me.empId; const catBtns=catPicker(d,A,eidNow);
   const form=h("div",{class:"card"},
-    onBehalf()?h("div",{},h("label",{style:"margin-top:0",text:"Employee"}),h("select",{onchange:e=>{d.empId=e.target.value;updScanFlags();}},h("option",{value:"",text:"Choose employee…"}),people().map(p=>h("option",{value:p.id,text:p.name,selected:d.empId===p.id})))):null,
+    limitBar(eidNow,d.date,d.id),
+    onBehalf()?h("div",{},h("label",{style:"margin-top:0",text:"Employee"}),h("select",{onchange:e=>{d.empId=e.target.value;if(d.categoryId&&!catsFor(d.empId).some(x=>x.id===d.categoryId))d.categoryId="";render();}},h("option",{value:"",text:"Choose employee…"}),people().map(p=>h("option",{value:p.id,text:p.name,selected:d.empId===p.id})))):null,
     h("div",{class:"row"},fld("Date","date","date"),fld("Total paid ("+(S.cfg?.currency||"SAR")+", incl. VAT)","total","number","0.00")),
     h("div",{class:"row"},fld("Supplier","supplier"),fld("Invoice no.","invoiceNo")),
     h("div",{class:"row"},fld("Supplier VAT no. (15 digits)","vatNo"),h("div",{},h("label",{text:"VAT amount"}),h("input",{id:"vatIn",type:"number",step:"0.01",inputmode:"decimal",class:A.vat?"auto":"",value:d.vat,oninput:e=>{d.vat=e.target.value;d.vatTouched=true;A.vat=false;updScanFlags();}}),h("div",{class:"muted",id:"netTxt"}))),
-    h("label",{text:"What was it for?"}),catBtns,
-    models().length>1||onBehalf()?h("div",{class:"row"},h("div",{},h("label",{text:"Business line / project"}),h("select",{onchange:e=>{d.modelId=e.target.value;}},h("option",{value:"",text:"– choose –"}),models().map(m=>h("option",{value:m.id,text:m.name,selected:d.modelId===m.id}))))):null,
+    h("label",{text:"Type of expense *"}),catBtns,
+    models().length>1||onBehalf()?h("div",{class:"row"},h("div",{},h("label",{text:"Project / business line *"}),h("select",{onchange:e=>{d.modelId=e.target.value;updScanFlags();}},h("option",{value:"",text:"– choose –"}),models().map(m=>h("option",{value:m.id,text:m.name,selected:d.modelId===m.id}))))):null,
     h("label",{text:"Note (optional)"}),h("textarea",{value:d.notes,dir:"auto",oninput:e=>{d.notes=e.target.value;}}),
     h("div",{id:"scanFlags",style:"margin-top:10px"}),
     h("div",{class:"row",style:"margin-top:12px"},
@@ -105,8 +145,9 @@ function viewScan(){
 async function submitClaim(){
   const d=S.draft; if(S.busy||d.busy) return; const c=draftClaim();
   if(onBehalf()&&!c.empId) return toast("Choose the employee this expense belongs to.",true);
-  const f=flagsFor(c); if(f.some(x=>x.hard)) return toast(f.find(x=>x.hard).t,true);
-  if(!c.modelId&&models().length>1) return toast("Please choose the business line.",true);
+  const f=scanFlags(c); if(f.some(x=>x.hard)) return toast(f.find(x=>x.hard).t,true);
+  if(S.cloud&&c.invoiceNo&&!d.editing){ const r=await CLOUD.invoiceCheck({invoiceNo:c.invoiceNo,vatNo:c.vatNo,supplier:c.supplier,excludeId:d.id||""}); const hit=r&&r.find(x=>x.blocks); if(hit){ d.dup=hit; updScanFlags(); return toast("Duplicate invoice – no. "+c.invoiceNo+" was already uploaded by "+hit.by+" on "+(hit.date||"?")+". An invoice number can be claimed only once.",true); } }
+  if(!c.modelId&&models().length>1) return toast("Please choose the project – it is required on every expense.",true);
   S.busy=true;
   try{
     let receipt=d.receiptId||null; if(d.blob&&!d.receiptId) receipt=await putBlob(d.blob);
@@ -116,7 +157,7 @@ async function submitClaim(){
     delete claim.sentAt; if(S.cloud) claim.sentAt=nowIso(); if(!claim.modelId&&models().length===1) claim.modelId=models()[0].id;
     await saveClaim(claim); await logAct(d.editing?"resubmitted":"submitted",claim,onBehalf()?"entered by admin":"");
     S.draft=null; S.tab=onBehalf()?"appr":"mine"; S.msg={t:onBehalf()?"Added to approvals.":(S.cloud?"Submitted ✓ – your approver can see it now.":"Saved ✓ – now tap Send to approver to deliver it to the office.")};
-  }catch(e){S.msg={t:"Could not save ("+(e.message||"error")+"). Please try again.",bad:true};}
+  }catch(e){const m=S.cloud?CLOUD.friendly(e):(e.message||"error");S.msg={t:/already uploaded/.test(m)?m:"Could not save ("+m+"). Please try again.",bad:true};}
   S.busy=false; render();
 }
 
@@ -164,7 +205,8 @@ function viewMine(){
   const kp=h("div",{class:"kpis"},
     h("div",{class:"kpi"},h("b",{text:money(b.funded)}),h("span",{text:"Deposited to you"})),
     h("div",{class:"kpi"},h("b",{text:money(b.used)}),h("span",{text:"Claimed (pending + approved)"})),
-    h("div",{class:"kpi"},h("b",{style:"color:var(--"+(b.balance<0?"bad":"ok")+")",text:money(Math.abs(b.balance))}),h("span",{text:b.balance<0?"Reimbursement due to you":"Available balance"})));
+    h("div",{class:"kpi"},h("b",{style:"color:var(--"+(b.balance<0?"bad":"ok")+")",text:money(Math.abs(b.balance))}),h("span",{text:b.balance<0?"Reimbursement due to you (spent above your deposits)":"Available balance"})),
+    (()=>{const ci=S.cloud?capInfo(S.me.empId,today()):null;return ci?h("div",{class:"kpi"},h("b",{style:"color:var(--"+(ci.left<=0?"bad":"ok")+")",text:money(Math.max(0,ci.left))}),h("span",{text:(ci.per==="day"?"Left of today's limit ":"Left of this month's limit ")+"("+money(ci.cap)+")"})):null;})());
   const list=mine.length?mine.map(c=>{
     const last=(c.history||[]).filter(x=>x.comment).slice(-1)[0];
     return h("div",{class:"card"},h("div",{class:"item"},c.receipt?thumbFor(c.receipt):null,
