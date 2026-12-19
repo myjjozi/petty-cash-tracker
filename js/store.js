@@ -100,7 +100,7 @@ function flagsFor(c){
   if(vat>0&&!validVat(c.vatNo)) f.push({code:"vat",t:"VAT claimed but supplier VAT no. is missing or not a valid 15-digit KSA number"});
   else if(vat>0&&Math.abs(vat-total*rate/(1+rate))>0.1) f.push({code:"vat",t:`VAT ${money(vat)} differs from ${money(total*rate/(1+rate))} expected at ${rate*100}%`});
   else if(vat===0&&validVat(c.vatNo)) f.push({code:"vat0",t:"Supplier has a VAT no. but VAT is 0 – check the receipt"});
-  if(!c.receipt) f.push({code:"noRcpt",t:"No receipt attached"});
+  if(!c.receipt) f.push({code:"noRcpt",hard:!!(S.cloud&&S.me&&S.me.role!=="admin"),t:"No receipt attached – photograph or upload the invoice first"});
   if(!c.supplier||!c.date||!(total>0)||!c.categoryId) f.push({code:"miss",hard:true,t:"Missing supplier, date, amount or category"});
   if(c.date&&c.date>today()) f.push({code:"future",hard:true,t:"Receipt date is in the future"});
   if(c.date&&isClosed(monthOf(c.date))) f.push({code:"closed",hard:true,t:`Period ${monthOf(c.date)} is closed`});

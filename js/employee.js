@@ -7,6 +7,11 @@ function newDraft(){return {id:null,blob:null,preview:null,isPdf:false,receiptId
 const unsentClaims=()=>S.cloud?[]:S.claims.filter(c=>c.empId===S.me?.empId&&c.status==="submitted"&&!c.sentAt);
 
 /* ---------- reading a receipt ---------- */
+function knownSupplier(vat){
+  const v=latin(vat||"").replace(/\s/g,""); if(!validVat(v)) return "";
+  const n={}; S.claims.filter(c=>latin(c.vatNo||"").replace(/\s/g,"")===v&&(c.supplier||"").trim().length>=3).forEach(c=>{const k=c.supplier.trim();n[k]=(n[k]||0)+1;});
+  return Object.entries(n).sort((a,b)=>b[1]-a[1])[0]?.[0]||"";
+}
 function applyScan(d,res,force){
   const f=res.fields; if(!f) return;
   const set=(k,v,dk)=>{ if(v==null||v==="") return; if(force||!d[dk||k]){d[dk||k]=String(v);d.auto[dk||k]=true;} };
@@ -15,8 +20,9 @@ function applyScan(d,res,force){
   if(f.total!=null&&(force||!d.total)){d.total=String(f.total);d.auto.total=true;}
   if(f.vat!=null&&(force||!d.vatTouched)){d.vat=String(f.vat);d.vatTouched=true;d.auto.vat=true;}
   if(f.categoryId&&!d.categoryId){d.categoryId=f.categoryId;d.auto.categoryId=true;}
-  if(f.supplier&&!d.notes&&false) d.notes="";
-  d.usedQr=d.usedQr||res.usedQr; d.usedOcr=d.usedOcr||res.usedOcr;
+  /* same VAT number seen before -> use the supplier name already on file (consistent names, fixes poor text reading) */
+  if(!(f.from&&f.from.supplier==="qr")){ const known=knownSupplier(d.vatNo); if(known&&(!d.supplier||d.auto.supplier||force)){d.supplier=known;d.auto.supplier=true;} }
+  d.usedQr=d.usedQr||res.usedQr; d.usedOcr=d.usedOcr||res.usedOcr||!!res.usedText;
 }
 async function onFile(file){
   const d=S.draft=S.draft||newDraft(); if(d.busy) return;
@@ -58,10 +64,10 @@ function draftClaim(){
 }
 function updScanFlags(){
   const box=document.getElementById("scanFlags"); if(!box||!S.draft) return;
-  const c=draftClaim(); const f=flagsFor(c).filter(x=>x.code!=="miss"||c.total>0);
+  const c=draftClaim(); const f=flagsFor(c).filter(x=>x.code!=="miss"||c.total>0||S.draft.total!==""||c.supplier);
   box.replaceChildren(...(f.length?flagEls(f):[h("span",{class:"flag okf",text:"✓ No problems found"})]));
   const net=document.getElementById("netTxt"); if(net) net.textContent="Net "+money(c.net)+" + VAT "+money(c.vat);
-  const btn=document.getElementById("subBtn"); if(btn) btn.disabled=f.some(x=>x.hard)||S.busy||!!S.draft.busy;
+  const btn=document.getElementById("subBtn"); if(btn) btn.disabled=flagsFor(c).some(x=>x.hard)||S.busy||!!S.draft.busy;
 }
 function viewScan(){
   if(!S.draft) S.draft=newDraft(); const d=S.draft; const rate=S.cfg?.vatRate??0.15; const A=d.auto||{};
@@ -99,7 +105,7 @@ function viewScan(){
 async function submitClaim(){
   const d=S.draft; if(S.busy||d.busy) return; const c=draftClaim();
   if(onBehalf()&&!c.empId) return toast("Choose the employee this expense belongs to.",true);
-  const f=flagsFor(c).filter(x=>x.code!=="miss"||c.total>0); if(f.some(x=>x.hard)) return toast(f.find(x=>x.hard).t,true);
+  const f=flagsFor(c); if(f.some(x=>x.hard)) return toast(f.find(x=>x.hard).t,true);
   if(!c.modelId&&models().length>1) return toast("Please choose the business line.",true);
   S.busy=true;
   try{

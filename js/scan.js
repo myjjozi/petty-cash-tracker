@@ -33,6 +33,19 @@ async function pdfFirstPage(blob){
   await pg.render({canvasContext:cx,viewport:vp}).promise;
   return await new Promise(r=>cv.toBlob(r,"image/jpeg",0.88));
 }
+/* Digital PDFs (from an ERP or e-invoicing system) carry real text: read it directly, it is exact. */
+function itemsToText(items){
+  const rows=[]; (items||[]).forEach(it=>{ if(!it.str||!it.str.trim()) return; const y=Math.round(it.transform[5]),x=it.transform[4]; let r=rows.find(r=>Math.abs(r.y-y)<=3); if(!r){r={y,its:[]};rows.push(r);} r.its.push({x,s:it.str}); });
+  rows.sort((a,b)=>b.y-a.y); return rows.map(r=>r.its.sort((a,b)=>a.x-b.x).map(i=>i.s).join(" ")).join("\n").normalize("NFKC");
+}
+async function pdfText(blob){
+  try{
+    const lib=await import(CDN.pdf); lib.GlobalWorkerOptions.workerSrc=CDN.pdfWorker;
+    const pdf=await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise; let out="";
+    for(let n=1;n<=Math.min(pdf.numPages,2);n++){ const pg=await pdf.getPage(n); out+=itemsToText((await pg.getTextContent()).items)+"\n"; }
+    return out;
+  }catch(e){return "";}
+}
 async function blobToCanvas(blob,max){
   const b=await createImageBitmap(blob,{imageOrientation:"from-image"}); const sc=Math.min(1,max/Math.max(b.width,b.height));
   const c=document.createElement("canvas"); c.width=Math.round(b.width*sc); c.height=Math.round(b.height*sc); c.getContext("2d").drawImage(b,0,0,c.width,c.height); return c;
@@ -105,6 +118,28 @@ function suggestCategory(text){
   for(const [id,re] of SUGGEST){ if(re.test(text)){ const c=(typeof cats==="function"?cats():[]).find(x=>x.id===id); if(c) return c.id; } }
   return "";
 }
+/* A plausible business name: real words, mostly letters, not logo noise like "+ wp we ee em - a". */
+const SUP_SKIP=/customer|buyer|client|bill(?:ed)? to|sold to|ship to|deliver(?:y|ed)? to|المشتري|العميل|السيد|invoice|receipt|tax|vat|date|time|cashier|simplified|total|phone|tel\b|fax|www|http|@|p\.?o\.? ?box|address|street|فاتورة|ضريبي|ضريبة|إيصال|ايصال|مبسطة|التاريخ|رقم|الهاتف|جوال|العنوان|ص\.ب|الرياض|جدة|الدمام/i;
+const SUP_CO=/\b(company|co\.?|est\.?|establishment|trading|contracting|contractors?|ltd\.?|llc|l\.l\.c|corp(?:oration)?|group|factory|industr(?:y|ies)|enterprises?|services|supplies|stores?|market|pharmacy|station|petrol|fuel|workshop|center|centre)\b|مؤسسة|شركة|مصنع|مجموعة|للتجارة|للمقاولات|مكتب|مطعم|بقالة|صيدلية|محطة|ورشة|مركز|سوق|أسواق|اسواق/i;
+function supplierScore(l){
+  l=l.trim(); if(l.length<4||l.length>80||SUP_SKIP.test(l)) return 0;
+  const compact=l.replace(/\s/g,""); const letters=(compact.match(/[A-Za-z\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/g)||[]).length;
+  if(letters<4||letters/compact.length<0.7) return 0;
+  const words=l.split(/\s+/).map(w=>w.replace(/[^A-Za-z\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/g,"")).filter(Boolean);
+  const real=words.filter(w=>w.length>=3); if(!real.length||!words.some(w=>w.length>=4)) return 0;
+  if(real.length/words.length<0.6) return 0;
+  return 1+(SUP_CO.test(l)?2:0)+(words.length>=2?0.5:0);
+}
+function pickSupplier(lines){
+  for(let i=0;i<Math.min(lines.length,40);i++){ /* labelled: "Seller: ACME", or the line after "Seller" / البائع */
+    const m=lines[i].match(/^(?:seller|supplier|vendor|sold by|merchant|company name|اسم البائع|اسم المورد|اسم المنشأة|البائع|المورد|المنشأة)\s*(?:name)?\s*[:\-]?\s*(.*)$/i);
+    if(m){ const c=(m[1]||"").trim()||(lines[i+1]||"").trim(); if(supplierScore(c)>0) return c.slice(0,70); }
+  }
+  const top=lines.slice(0,14).map(l=>({l,sc:supplierScore(l)})).filter(x=>x.sc>0);
+  if(!top.length) return "";
+  const best=top.reduce((a,b)=>b.sc>a.sc?b:a); /* company words win; ties go to the earliest line */
+  return best.l.slice(0,70);
+}
 function parseReceipt(raw,qr,opts){
   const rate=(opts&&opts.vatRate)??0.15;
   const text=latin(raw||"").replace(/\r/g,""); const lines=text.split("\n").map(s=>s.replace(/[ \t]+/g," ").trim()).filter(Boolean);
@@ -140,9 +175,7 @@ function parseReceipt(raw,qr,opts){
   if(vatLines.length){ const T=out.total; let v=vatLines[0]; if(T){const exp=T*rate/(1+rate);v=vatLines.filter(x=>x<T).sort((a,b)=>Math.abs(a-exp)-Math.abs(b-exp))[0];} if(v!=null) set("vat",v); }
   if(out.vat==null&&out.total!=null){ out.vat=validVat(out.vatNo)?r2(out.total*rate/(1+rate)):0; out.from.vat="calc"; }
   /* supplier */
-  const SKIP=/invoice|receipt|tax|vat|date|time|cashier|simplified|total|phone|tel\b|www|http|فاتورة|ضريبي|ضريبة|إيصال|ايصال|مبسطة|التاريخ|رقم|الهاتف|جوال/i;
-  let sup=""; for(const l of lines.slice(0,10)){ const letters=(l.match(/[A-Za-z؀-ۿ]/g)||[]).length; if(letters>=3&&letters>=l.replace(/\s/g,"").length*0.5&&!SKIP.test(l)){sup=l.slice(0,70);break;} }
-  set("supplier",sup);
+  set("supplier",pickSupplier(lines));
   out.categoryId=suggestCategory(text+" "+(out.supplier||""));
   return out;
 }
@@ -161,7 +194,8 @@ async function scanReceipt(file,opts){
   const qr=await readQr(img); res.usedQr=!!qr;
   const complete=qr&&qr.supplier&&qr.vatNo&&qr.date&&qr.total!=null;
   let text="";
-  if(opts.ocr==="force"||(opts.ocr!=="never"&&!complete)){
+  if(file.type==="application/pdf"&&opts.ocr!=="force"){ const pt=await pdfText(file); if(pt.replace(/\s/g,"").length>=80){ text=pt; res.usedText=true; } }
+  if(!res.usedText&&(opts.ocr==="force"||(opts.ocr!=="never"&&!complete))){
     try{ prog("Reading text (first time downloads the reader)…",0.1); text=await runOcr(img,(s,p)=>prog(s,0.1+p*0.85)); res.usedOcr=true; }
     catch(e){ res.error=qr?"":"The text reader could not load – check the internet connection, or type the details."; }
   }
@@ -169,4 +203,4 @@ async function scanReceipt(file,opts){
   return res;
 }
 
-if(typeof module!=="undefined") module.exports={parseReceipt,amountsIn,parseDateText,normAmount};
+if(typeof module!=="undefined") module.exports={pickSupplier,itemsToText,parseReceipt,amountsIn,parseDateText,normAmount};

@@ -90,7 +90,7 @@ function inviteCard(){
     h("pre",{style:"white-space:pre-wrap;background:var(--soft,#f4f6f6);padding:12px;border-radius:10px;font:13px/1.5 ui-monospace,Consolas,monospace;margin:0 0 12px",text:t}),
     h("div",{class:"row"},h("button",{class:"btn",style:"flex:0 0 auto",onclick:async()=>{try{await navigator.clipboard.writeText(t);toast("Copied. Paste it into WhatsApp or SMS.");}catch(e){toast("Select the text and copy it.",true);}}},"Copy"),
       waBtn("Open in WhatsApp",digits,t,"btn sec","flex:0 0 auto"),
-      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{S.invite=null;render();}},"Done")));
+      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{S.invite=null;stashSave();render();}},"Done")));
 }
 function viewTeamCloud(){
   stashLoad(); setTimeout(stashSave,0);
@@ -172,7 +172,7 @@ function bulkResultCard(){
     h("div",{class:"row",style:"margin-top:12px"},
       h("button",{class:"btn",style:"flex:0 0 auto",onclick:async()=>{try{await navigator.clipboard.writeText(all);toast("List copied.");}catch(e){toast("Copy failed.",true);}}},"Copy list"),
       h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>saveBlob("codes_and_pins_"+today()+".csv",new Blob(["Name,Code,PIN,Role\n"+ok.map(x=>[x.name,x.code,x.pin,x.approver?"Approver":"Employee"].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n")],{type:"text/csv"}))},"Download CSV"),
-      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{S.bulkRes=null;render();}},"Clear saved PINs")));
+      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{S.bulkRes=null;stashSave();render();}},"Clear saved PINs")));
 }
 
 /* ---------- setup (admin): cloud-only cards ---------- */
