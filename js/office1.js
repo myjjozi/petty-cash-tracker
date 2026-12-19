@@ -51,6 +51,8 @@ function ranked(map,sel,onPick,col){
   if(!e.length) return h("div",{class:"muted",text:"No approved spend this month."});
   return h("div",{},e.slice(0,7).map(([k,o])=>h("div",{class:"lrow"+(sel===k?" on":""),onclick:()=>onPick(k)},h("div",{class:"nm"},h("span",{text:o.label})),h("div",{class:"num",style:"font-weight:650",text:money(o.v)}),h("div",{class:"meter"},h("i",{style:`width:${o.v/mx*100}%;background:${col}`})))));
 }
+const goTab=k=>{const ok=tabsDef().some(t=>t.k===k); S.tab=ok?k:"rec"; render(); window.scrollTo&&window.scrollTo(0,0);};
+const toTx=()=>setTimeout(()=>{const e=document.getElementById("dash-tx"); if(e) e.scrollIntoView({behavior:"smooth",block:"start"});},40);
 const balCls=b=>b.reimburse>0?"var(--bad)":"var(--ok)";
 
 /* ---------- dashboard ---------- */
@@ -58,10 +60,10 @@ function cashCards(){
   const P=people().filter(p=>p.adv.length||p.claims.length);
   const tot=P.reduce((t,p)=>({dep:t.dep+p.b.funded,spent:t.spent+p.b.spent,avail:t.avail+Math.max(0,p.b.avail),rei:t.rei+p.b.reimburse}),{dep:0,spent:0,avail:0,rei:0});
   const tiles=h("div",{class:"kpis"},
-    tile({label:"Deposited to date",value:money(tot.dep),unit:S.cfg.currency,click:()=>{S.tab="bal";render();}}),
-    tile({label:"Spent (approved + posted)",value:money(tot.spent),unit:S.cfg.currency}),
-    tile({label:"Available with employees",value:money(tot.avail),unit:S.cfg.currency}),
-    tile({label:"To reimburse",value:money(tot.rei),unit:S.cfg.currency,delta:h("span",{class:"delta "+(tot.rei?"bad":"dn"),text:tot.rei?"Employees paid from own pocket":"Nothing owed"})}));
+    tile({label:"Deposited to date",value:money(tot.dep),unit:S.cfg.currency,click:()=>goTab("bal")}),
+    tile({label:"Spent (approved + posted)",value:money(tot.spent),unit:S.cfg.currency,click:()=>goTab("rec")}),
+    tile({label:"Available with employees",value:money(tot.avail),unit:S.cfg.currency,click:()=>goTab("eled")}),
+    tile({label:"To reimburse",value:money(tot.rei),unit:S.cfg.currency,click:()=>goTab("eled"),delta:h("span",{class:"delta "+(tot.rei?"bad":"dn"),text:tot.rei?"Employees paid from own pocket":"Nothing owed"})}));
   const rows=P.map(p=>h("tr",{style:"cursor:pointer",onclick:()=>{S.led.key=p.id;S.tab="eled";render();}},h("td",{},h("b",{text:p.name})),h("td",{class:"num",text:money(p.b.funded)}),h("td",{class:"num",text:money(p.b.spent)}),
     h("td",{class:"num",style:"font-weight:700;color:"+balCls(p.b),text:p.b.reimburse>0?"Reimburse "+money(p.b.reimburse):money(Math.max(0,p.b.avail))})));
   const tbl=h("div",{class:"card s12"},h("h2",{},"Petty cash by employee",h("span",{class:"hint",text:"to date, all months"})),
@@ -77,20 +79,20 @@ function viewDash(){
     return {m:x,posted:sumT(v.filter(c=>c.status==="posted")),appr:sumT(v.filter(c=>c.status==="approved")),vat:sumV(v),n:v.length,total:sumT(v)};});
   const fl=new Map(mc.map(c=>[c.id,flagsFor(c)]));
   const flagged=mc.filter(c=>["submitted","returned","approved"].includes(c.status)&&fl.get(c.id).length); const serious=flagged.filter(c=>fl.get(c.id).some(x=>x.hard)).length;
-  const awaiting=S.claims.filter(c=>c.status==="submitted").length; const setF=(k,v)=>{D[k]=D[k]===v?null:v;render();};
+  const awaiting=S.claims.filter(c=>c.status==="submitted").length; const setF=(k,v)=>{D[k]=D[k]===v?null:v;render();if(D[k]) toTx();};
   const cur=S.cfg.currency;
   const kp=h("div",{class:"kpis",style:"grid-template-columns:repeat(auto-fit,minmax(180px,1fr))"},
-    tile({label:"Approved spend",value:money(sumT(valid)),unit:cur,delta:deltaEl(pctD(sumT(valid),sumT(prevV))),spark:sparkSvg(ser.map(s=>s.total)),click:()=>{D.cat=D.model=D.emp=D.flag=null;render();}}),
-    tile({label:"Input VAT",value:money(sumV(valid)),unit:cur,delta:deltaEl(pctD(sumV(valid),sumV(prevV))),spark:sparkSvg(ser.map(s=>s.vat))}),
-    tile({label:"Claims",value:String(mc.length),unit:valid.length+" approved",delta:h("span",{class:"delta",text:"avg "+money(valid.length?sumT(valid)/valid.length:0)}),spark:sparkSvg(ser.map(s=>s.n))}),
-    tile({label:"Awaiting approval",value:String(awaiting),unit:cur+" "+k$(sumT(S.claims.filter(c=>c.status==="submitted"))),delta:h("span",{class:"delta "+(awaiting?"up":"dn"),text:awaiting?"Review now":"All clear"}),click:()=>{S.tab="appr";render();}}),
+    tile({label:"Approved spend",value:money(sumT(valid)),unit:cur,delta:deltaEl(pctD(sumT(valid),sumT(prevV))),spark:sparkSvg(ser.map(s=>s.total)),click:()=>{D.cat=D.model=D.emp=D.flag=null;render();toTx();}}),
+    tile({label:"Input VAT",value:money(sumV(valid)),unit:cur,delta:deltaEl(pctD(sumV(valid),sumV(prevV))),spark:sparkSvg(ser.map(s=>s.vat)),click:()=>goTab("rec")}),
+    tile({label:"Claims",value:String(mc.length),unit:valid.length+" approved",delta:h("span",{class:"delta",text:"avg "+money(valid.length?sumT(valid)/valid.length:0)}),spark:sparkSvg(ser.map(s=>s.n)),click:()=>goTab("rec")}),
+    tile({label:"Awaiting approval",value:String(awaiting),unit:cur+" "+k$(sumT(S.claims.filter(c=>c.status==="submitted"))),delta:h("span",{class:"delta "+(awaiting?"up":"dn"),text:awaiting?"Review now":"All clear"}),click:()=>goTab("appr")}),
     tile({label:"Needs attention",value:String(flagged.length),unit:serious?serious+" serious":"",on:D.flag==="any",delta:h("span",{class:"delta "+(flagged.length?"bad":"dn"),text:flagged.length?"Filter list":"No flags"}),click:()=>setF("flag","any")}));
   const pP=sumT(pend),pA=sumT(valid.filter(c=>c.status==="approved")),pO=sumT(valid.filter(c=>c.status==="posted")),pT=pP+pA+pO;
   const seg=(v,col,t)=>pT>0&&v>0?`<div data-tip="${esc(t+" · "+money(v))}" style="flex:${v};background:${col};min-width:6px"></div>`:"";
-  const pipe=h("div",{class:"card s12"},h("h2",{},"Month pipeline",h("span",{class:"hint",text:"Where this month's spend stands"})),
+  const pipe=h("div",{class:"card s12"},h("h2",{},"Month pipeline",h("span",{class:"hint",text:"Click a stage to open it"})),
     fromSvg(`<div style="display:flex;height:12px;border-radius:7px;overflow:hidden;gap:2px;background:var(--line2)">${seg(pP,"var(--c3)","Pending approval")}${seg(pA,"var(--c2)","Approved, not yet posted")}${seg(pO,"var(--ok)","Posted to accounts")}</div>`),
-    h("div",{class:"row",style:"margin-top:12px"},[["var(--c3)","Pending approval",pP,pend.length],["var(--c2)","Approved – ready to post",pA,valid.filter(c=>c.status==="approved").length],["var(--ok)","Posted to accounts",pO,valid.filter(c=>c.status==="posted").length]].map(([col,t,v,n])=>
-      h("div",{},h("div",{class:"muted",style:"display:flex;align-items:center;gap:7px"},h("span",{style:`width:9px;height:9px;border-radius:3px;background:${col};display:inline-block`}),t),h("div",{style:"font-size:18px;font-weight:700;font-variant-numeric:tabular-nums"},cur+" "+money(v),h("span",{class:"faint",style:"font-size:12.5px;font-weight:500",text:"  · "+n}))))));
+    h("div",{class:"row",style:"margin-top:12px"},[["var(--c3)","Pending approval",pP,pend.length,"appr"],["var(--c2)","Approved – ready to post",pA,valid.filter(c=>c.status==="approved").length,"month"],["var(--ok)","Posted to accounts",pO,valid.filter(c=>c.status==="posted").length,"rec"]].map(([col,t,v,n,go])=>
+      h("div",{style:"cursor:pointer",title:"Open",onclick:()=>goTab(go)},h("div",{class:"muted",style:"display:flex;align-items:center;gap:7px"},h("span",{style:`width:9px;height:9px;border-radius:3px;background:${col};display:inline-block`}),t),h("div",{style:"font-size:18px;font-weight:700;font-variant-numeric:tabular-nums"},cur+" "+money(v),h("span",{class:"faint",style:"font-size:12.5px;font-weight:500",text:"  · "+n}))))));
   const trend=h("div",{class:"card s7"},h("h2",{},"Spend trend",h("span",{class:"hint",text:"Click a month to open it"})),
     h("div",{class:"seg-legend"},h("span",{},fromSvg('<i style="background:var(--c1)"></i>'),"Posted"),h("span",{},fromSvg('<i style="background:var(--c1);opacity:.38"></i>'),"Approved, not yet posted")),h("div",{class:"chartwrap"},trendChart(ser,m)));
   const byCat={},byMod={},byEmp={};
@@ -110,7 +112,7 @@ function viewDash(){
   const rows=mc.filter(c=>(!D.cat||(catOf(c.categoryId)?.name||"Unassigned")===D.cat)&&(!D.model||(modelOf(c.modelId)?.name||"Unassigned")===D.model)&&(!D.emp||c.empId===D.emp)
     &&(!D.flag||(D.flag==="any"?(["submitted","returned","approved"].includes(c.status)&&fl.get(c.id).length>0):fl.get(c.id).some(f=>f.code===D.flag)))).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   const chips=[[D.cat,"cat","Category"],[D.model,"model","Business line"],[D.emp&&nm(D.emp),"emp","Employee"],[D.flag&&({any:"Needs attention",dupInv:"Duplicate invoices",dupPay:"Duplicate payments",vat:"VAT problems",noRcpt:"Missing receipts",bal:"Balance"}[D.flag]),"flag","Flag"]].filter(x=>x[0]);
-  const tx=h("div",{class:"card s12"},h("h2",{},"Transactions",h("span",{class:"hint",text:rows.length+" shown · "+cur+" "+money(sumT(rows))})),
+  const tx=h("div",{class:"card s12",id:"dash-tx"},h("h2",{},"Transactions",h("span",{class:"hint",text:rows.length+" shown · "+cur+" "+money(sumT(rows))})),
     chips.length?h("div",{class:"pills",style:"margin-bottom:12px"},chips.map(([v,k,l])=>h("button",{class:"fchip",onclick:()=>{D[k]=null;render();}},l+": "+v,ic("x",13))),h("button",{class:"pill",onclick:()=>{D.cat=D.model=D.emp=D.flag=null;render();}},"Clear all")):null,
     rows.length?h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Date","Supplier","Employee","Category","Business line","Amount","Status","Flags"].map((t,i)=>h("th",{text:t,class:i===5?"num":""})))),
       h("tbody",{},rows.slice(0,40).map(c=>{const f=fl.get(c.id)||[];const hard=f.some(x=>x.hard);
