@@ -202,7 +202,9 @@ function viewSetup(){
       h("div",{class:"row"},txt("Currency","currency"),txt("VAT rate (0.15 = 15%)","vatRate","number"),txt("Paid-through account name","paidThrough")),
       h("label",{style:"display:flex;gap:8px;align-items:center;color:var(--ink)"},h("input",{type:"checkbox",checked:c.enforceBalance,onchange:e=>{c.enforceBalance=e.target.checked;}}),"Warn when a claim exceeds the employee's balance")),
     h("div",{class:"card"},h("h2",{text:"Categories → default account in your accounting system"}),h("table",{},h("tbody",{},catRows)),h("button",{class:"btn sec sm",style:"margin-top:8px",onclick:()=>{c.categories.push({id:"",name:"",account:""});render();}},"+ Add category")),
+    pasteCard("Paste a list of expense accounts","One per line, like: 5213 Repairs and Maintenance  (account code first, then the name). The code becomes the default account.",c.categories,"c",true),
     h("div",{class:"card"},h("h2",{text:"Business lines / projects"}),h("table",{},h("tbody",{},modRows)),h("button",{class:"btn sec sm",style:"margin-top:8px",onclick:()=>{c.models.push({id:"",name:""});render();}},"+ Add business line")),
+    pasteCard("Paste a list of projects / business lines","One per line.",c.models,"m",false),
     h("button",{class:"btn",onclick:save},"Save setup"),
     h("div",{class:"card",style:"margin-top:16px"},h("h2",{text:"Security"}),h("div",{class:"muted",style:"margin-bottom:8px"},"A PIN locks this device screen. It does not encrypt the data."),pinIn,
       h("div",{class:"row",style:"margin-top:10px"},h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:async()=>{const v=pinIn.value;if(v&&!/^\d{4,}$/.test(v))return toast("The PIN must be at least 4 digits.",true);if(!v)return toast("Type a new PIN first.",true);await setPin(v);pinIn.value="";toast("PIN saved.");}},"Save PIN"),
@@ -215,4 +217,16 @@ function viewSetup(){
       h("label",{text:"Type CLEAR to confirm"}),h("input",{value:C.txt,style:"max-width:200px",oninput:e=>{C.txt=e.target.value;wipe.disabled=C.txt.trim().toUpperCase()!=="CLEAR";}}),h("div",{style:"margin-top:10px"},wipe)));
   if(S.cloud){ for(let i=0;i<3;i++) view.lastElementChild.remove(); view.append(...cloudSetupCards()); }
   return view;
+}
+
+
+/* paste a whole list (e.g. copied from the accounting system) into categories or business lines */
+function pasteCard(title,hint,list,pfx,withAccount){
+  let txt=""; const ta=h("textarea",{rows:5,dir:"auto",oninput:e=>txt=e.target.value});
+  const parse=()=>txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{ if(!withAccount) return {name:l}; const m=l.match(/^(\d[\d.-]*)\s+(.+)$/); return m?{name:m[2].trim(),account:m[1]+" "+m[2].trim()}:{name:l,account:""}; });
+  const mk=x=>({id:pfx+Math.random().toString(36).slice(2,8),...x});
+  return h("div",{class:"card"},h("h2",{text:title}),h("div",{class:"muted",style:"margin-bottom:8px",text:hint}),ta,
+    h("div",{class:"row",style:"margin-top:10px"},
+      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{const it=parse(); if(!it.length) return toast("Paste at least one line.",true); const have=new Set(list.map(x=>x.name.trim().toLowerCase())); let n=0; it.forEach(x=>{ if(!have.has(x.name.toLowerCase())){list.push(mk(x));have.add(x.name.toLowerCase());n++;} }); toast(n+" added. Press Save setup at the bottom."); render();}},"Add these"),
+      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{const it=parse(); if(!it.length) return toast("Paste at least one line.",true); confirmBox("Replace the whole list?","Claims that already use the old entries will show them as blank. Use this only before real claims exist.","Replace",()=>{list.splice(0,list.length,...it.map(mk)); toast(it.length+" entries loaded. Press Save setup at the bottom."); render();},true);}},"Replace the list")));
 }

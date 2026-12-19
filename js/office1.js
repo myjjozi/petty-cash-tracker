@@ -120,7 +120,7 @@ function viewDash(){
           h("td",{},f.length&&c.status!=="posted"?h("span",{class:"flag"+(hard?" hard":""),"data-tip":f.map(x=>x.t).join("\n"),text:f.length+(f.length===1?" flag":" flags")}):h("span",{class:"faint",text:"–"})));}))),
       rows.length>40?h("div",{class:"muted",style:"margin-top:10px"},"Showing 40 of "+rows.length+". ",h("a",{href:"#",onclick:e=>{e.preventDefault();S.tab="rec";render();}},"Open Records for the full list")):null)
       :h("div",{class:"empty"},ic("search",34),h("div",{text:"Nothing matches these filters."})));
-  const stale=S.claims.length&&(!S.me.lastBackupAt||(Date.now()-new Date(S.me.lastBackupAt))>7*864e5);
+  const stale=!S.cloud&&S.claims.length&&(!S.me.lastBackupAt||(Date.now()-new Date(S.me.lastBackupAt))>7*864e5);
   return h("div",{class:"grid"},stale?h("div",{class:"s12"},h("div",{class:"note warn",style:"margin:0"},"All data lives on this device. Make a backup now: ",h("a",{href:"#",onclick:e=>{e.preventDefault();S.tab="setup";render();}},"Setup → Backup"),".")):null,
     h("div",{class:"s12"},kp),pipe,...cashCards(),trend,cat,ctl,mod,emp,tx);
 }

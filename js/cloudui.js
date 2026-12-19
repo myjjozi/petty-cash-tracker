@@ -67,6 +67,13 @@ function accountCard(){
 /* ---------- team (admin) ---------- */
 const randPin=()=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return String(100000+(a[0]%900000));};
 function nextCode(){const used=new Set(Object.values(S.roster).map(r=>String(r.code||"").toUpperCase()));let n=Object.keys(S.roster).length;do{n++;}while(used.has("EMP-"+String(n).padStart(3,"0")));return "EMP-"+String(n).padStart(3,"0");}
+/* WhatsApp: open the desktop/phone app directly (whatsapp://), with a small "web" fallback link */
+function waBtn(label,digits,text,cls,style){
+  const q="text="+encodeURIComponent(text), ph=digits?"phone="+digits+"&":"";
+  return h("span",{style:"display:inline-flex;align-items:center;gap:6px;"+(style||"")},
+    h("a",{class:cls||"btn sec",style:"text-decoration:none;text-align:center;flex:1",href:"whatsapp://send?"+ph+q},label),
+    h("a",{class:"muted",style:"font-size:12px;white-space:nowrap",target:"_blank",rel:"noopener",title:"Open WhatsApp Web instead (if the app does not open)",href:"https://wa.me/"+(digits||"")+"?"+q},"web"));
+}
 function inviteText(code,pin){return (S.cfg?.company||"Petty cash")+" – petty cash app\nOpen: "+CLOUD.shareLink()+"\nEmployee code: "+code+"\nPIN: "+pin+"\nPlease change your PIN after you sign in (My expenses > Change my PIN).";}
 function resetPinModal(p){
   let pin=randPin(); const err=h("div",{class:"note bad",style:"display:none;margin-top:10px"}); const inp=h("input",{value:pin,inputmode:"numeric",oninput:e=>pin=e.target.value});
@@ -82,7 +89,7 @@ function inviteCard(){
   return h("div",{class:"card",style:"border-color:var(--accent)"},h("h2",{},"Give this to "+iv.name,h("span",{class:"hint",text:"shown once – the PIN is not stored anywhere readable"})),
     h("pre",{style:"white-space:pre-wrap;background:var(--soft,#f4f6f6);padding:12px;border-radius:10px;font:13px/1.5 ui-monospace,Consolas,monospace;margin:0 0 12px",text:t}),
     h("div",{class:"row"},h("button",{class:"btn",style:"flex:0 0 auto",onclick:async()=>{try{await navigator.clipboard.writeText(t);toast("Copied. Paste it into WhatsApp or SMS.");}catch(e){toast("Select the text and copy it.",true);}}},"Copy"),
-      h("a",{class:"btn sec",style:"flex:0 0 auto;text-decoration:none",target:"_blank",rel:"noopener",href:"https://wa.me/"+digits+"?text="+encodeURIComponent(t)},"Open in WhatsApp"),
+      waBtn("Open in WhatsApp",digits,t,"btn sec","flex:0 0 auto"),
       h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{S.invite=null;render();}},"Done")));
 }
 function viewTeamCloud(){
@@ -161,7 +168,7 @@ function bulkResultCard(){
     h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Name","Code","PIN","Role",""].map(t=>h("th",{text:t})))),h("tbody",{},r.map(x=>h("tr",{},h("td",{text:x.name}),h("td",{style:"font-family:ui-monospace,Consolas,monospace",text:x.code}),
       h("td",{style:"font-family:ui-monospace,Consolas,monospace",text:x.ok?x.pin:"–"}),h("td",{text:x.ok?(x.approver?"Approver":"Employee"):""}),
       h("td",{style:"white-space:nowrap"},x.ok?[h("button",{class:"btn sm sec",onclick:async()=>{try{await navigator.clipboard.writeText(msg(x));toast("Message for "+x.name+" copied.");}catch(e){toast("Copy failed.",true);}}},"Copy message"),
-        x.phone?h("a",{class:"btn sm sec",style:"margin-left:6px;text-decoration:none",target:"_blank",rel:"noopener",href:"https://wa.me/"+String(x.phone).replace(/\D/g,"").replace(/^00/,"")+"?text="+encodeURIComponent(msg(x))},"WhatsApp"):null]:h("span",{style:"color:var(--bad)",text:x.err}))))))),
+        x.phone?waBtn("WhatsApp",waDigits(x.phone),msg(x),"btn sm sec","margin-left:6px"):null]:h("span",{style:"color:var(--bad)",text:x.err}))))))),
     h("div",{class:"row",style:"margin-top:12px"},
       h("button",{class:"btn",style:"flex:0 0 auto",onclick:async()=>{try{await navigator.clipboard.writeText(all);toast("List copied.");}catch(e){toast("Copy failed.",true);}}},"Copy list"),
       h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>saveBlob("codes_and_pins_"+today()+".csv",new Blob(["Name,Code,PIN,Role\n"+ok.map(x=>[x.name,x.code,x.pin,x.approver?"Approver":"Employee"].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n")],{type:"text/csv"}))},"Download CSV"),
@@ -198,7 +205,7 @@ function notifyModal(c,kind){
   const apr=Object.values(S.roster).find(p=>p.id===S.me.empId); if(apr&&S.me.role!=="admin"&&apr.id!==c.empId) targets.push({label:"Me (approver) – keep a copy",p:apr});
   const bg=modal("Saved. Send the summary on WhatsApp?",[h("div",{class:"muted",style:"margin-bottom:10px"},"Tap a name – WhatsApp opens with the message ready. Nothing is sent until you press Send there."),
     h("pre",{style:"white-space:pre-wrap;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px/1.45 var(--font);margin:0 0 12px",text:text}),
-    ...targets.map(t=>{const d=waDigits(t.p.phone); return d?h("a",{class:"btn sec",style:"display:block;text-decoration:none;margin-bottom:8px;text-align:center",target:"_blank",rel:"noopener",href:"https://wa.me/"+d+"?text="+encodeURIComponent(text)},"WhatsApp: "+t.label)
+    ...targets.map(t=>{const d=waDigits(t.p.phone); return d?waBtn("WhatsApp: "+t.label,d,text,"btn sec","display:flex;margin-bottom:8px")
       :h("div",{class:"muted",style:"margin-bottom:8px",text:t.label+" – no phone number saved (add it in Team)"});}),
     h("div",{class:"row",style:"margin-top:8px;justify-content:flex-end"},
       h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:async()=>{try{await navigator.clipboard.writeText(text);toast("Message copied.");}catch(e){toast("Copy failed.",true);}}},"Copy text"),

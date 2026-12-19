@@ -92,10 +92,10 @@ function tabsDef(){
   if(!S.me) return [];
   if(!isOffice()){
     const ret=S.claims.filter(c=>c.status==="returned").length, unsent=unsentClaims().length;
-    return [{g:"Workspace",k:"scan",t:"Scan receipt"},{k:"mine",t:"My expenses",b:ret||unsent||0}];
+    return [{g:"Workspace",k:"scan",t:"Scan receipt"},{k:"mine",t:"My expenses",b:ret||unsent||0}].concat(S.cloud?[{k:"dash",t:"My dashboard"}]:[]);
   }
   const pend=S.claims.filter(c=>c.status==="submitted").length;
-  if(S.cloud&&!isAdmin()) return [{g:"Workspace",k:"appr",t:"Approvals",b:pend},{k:"scan",t:"New expense"},{k:"mine",t:"My expenses",b:S.claims.filter(c=>c.empId===S.me.empId&&c.status==="returned").length||0},{g:"Finance",k:"rec",t:"Records"}];
+  if(S.cloud&&!isAdmin()) return [{g:"Workspace",k:"appr",t:"Approvals",b:pend},{k:"dash",t:"Dashboard"},{k:"scan",t:"New expense"},{k:"mine",t:"My expenses",b:S.claims.filter(c=>c.empId===S.me.empId&&c.status==="returned").length||0},{g:"Finance",k:"rec",t:"Records"}];
   return [{g:"Workspace",k:"dash",t:"Dashboard"},{k:"appr",t:"Approvals",b:pend},{k:"scan",t:"New expense"},
     {g:"Finance",k:"rec",t:"Records"},{k:"bal",t:"Deposits"},{k:"eled",t:"Employee ledger"},{k:"month",t:"Month-end"},{k:"act",t:"Activity"},
     {g:"Admin",k:"team",t:"Team"},{k:"setup",t:"Setup"}];
