@@ -154,7 +154,10 @@ function dayModal(p,x){
   const stamp=(t,next)=>new Date(Date.parse(x.d+"T"+t+":00"+ATT_OFFSET)+(next?864e5:0)).toISOString();
   const bg=modal(p.name+" – "+x.d,[h("label",{style:"margin-top:0",text:"This day is"}),h("select",{onchange:e=>{kind=e.target.value;draw();}},h("option",{value:"work",text:"Working times",selected:kind==="work"}),Object.entries(KIND).map(([v,t])=>h("option",{value:v,text:t[1],selected:kind===v}))),box,
     h("label",{text:"Reason (required, kept in Activity)"}),h("input",{placeholder:"e.g. forgot to clock out",oninput:e=>reason=e.target.value}),err,
-    foot(h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>bg.remove()},"Cancel"),h("button",{class:"btn",style:"flex:0 0 auto",onclick:async e=>{
+    foot(rec.length?h("button",{class:"btn red",style:"flex:0 0 auto",onclick:async e=>{
+        if(!testing()&&reason.trim().length<3) return showErr(err,"Write a short reason."); e.target.disabled=true;
+        try{ await saveDay(p.id,x.d,"work",[],reason.trim().length<3?"test entry deleted":reason.trim()); bg.remove(); await CLOUD.reload(); toast("Deleted "+x.d+" for "+p.name+"."); }catch(z){ e.target.disabled=false; showErr(err,z.message||String(z)); }
+      }},"Delete entry"):null,h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>bg.remove()},"Cancel"),h("button",{class:"btn",style:"flex:0 0 auto",onclick:async e=>{
       if(reason.trim().length<3) return showErr(err,"Write a short reason.");
       if(kind==="work"&&ss.some(s=>!s.a)) return showErr(err,"Enter the time in, or remove the line.");
       /* unchanged times keep their exact seconds; an out time before the in time means after midnight */

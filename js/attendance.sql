@@ -96,6 +96,24 @@ begin
     'note','was ' || coalesce(v_old,'nothing') || ' > now ' || coalesce(v_new,'nothing') || ' · ' || trim(p_reason)));
 end $$;
 
+-- ---------- clean start before go-live: removes test entries, keeps team, PINs, salaries and setup ----------
+create or replace function public.admin_clear_tests() returns void language plpgsql security definer set search_path = public as $$
+declare v_live date := coalesce((select nullif(data->>'goLive','')::date from public.settings where id = 'cfg'), date '2027-01-01');
+begin
+  if not public.is_admin() then raise exception 'Admin only'; end if;
+  if (now() at time zone 'Asia/Riyadh')::date >= v_live then raise exception 'The app is live since %, so test data can no longer be cleared', v_live; end if;
+  delete from public.claims where true;
+  delete from public.advances where true;
+  delete from public.activity where true;
+  delete from public.audit where true;
+  delete from public.attendance where true;
+  delete from public.settings where id like 'period:%';
+  update public.settings set data = jsonb_set(data, '{start}', to_jsonb(v_live::text)) where id = 'att';
+  perform setval('public.claim_serial_seq', 1, false);
+end $$;
+revoke all on function public.admin_clear_tests() from public, anon;
+grant execute on function public.admin_clear_tests() to authenticated;
+
 revoke all on function public.clock_in() from public, anon;
 revoke all on function public.clock_out() from public, anon;
 revoke all on function public.admin_save_day(uuid,date,text,jsonb,text) from public, anon;

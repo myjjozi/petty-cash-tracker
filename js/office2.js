@@ -134,7 +134,7 @@ function viewMonth(){
 async function setClosed(m,v){const p={id:m,closed:v,by:S.me.name,at:nowIso()};S.periods[m]=p;await idb.put("periods",p);await logAct(v?"closed month":"re-opened month",{date:m},"");toast(v?"Month closed.":"Month re-opened.");}
 
 /* ---------- activity ---------- */
-const ACT_LABEL={submitted:"Submitted",resubmitted:"Resubmitted",withdrawn:"Withdrew",approved:"Approved",returned:"Returned",rejected:"Rejected",received:"Received file","received again":"Received correction",posted:"Posted",unposted:"Undid posting",deleted:"Deleted",deposit:"Recorded deposit","deposit edited":"Edited deposit","closed month":"Closed month","re-opened month":"Re-opened month","duplicate blocked":"Duplicate blocked","attendance edited":"Corrected attendance"};
+const ACT_LABEL={submitted:"Submitted",resubmitted:"Resubmitted",withdrawn:"Withdrew",approved:"Approved",returned:"Returned",rejected:"Rejected",received:"Received file","received again":"Received correction",posted:"Posted",unposted:"Undid posting",deleted:"Deleted",deposit:"Recorded deposit","deposit edited":"Edited deposit","closed month":"Closed month","re-opened month":"Re-opened month","duplicate blocked":"Duplicate blocked","attendance edited":"Corrected attendance","go-live date":"Set go-live date"};
 function viewAct(){
   const A=S.act; const who=[...new Set(S.activity.map(a=>a.by))].sort();
   const rows=S.activity.filter(a=>(!A.who||a.by===A.who)&&(A.action==="all"||a.action===A.action)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
@@ -230,10 +230,29 @@ function viewSetup(){
       S.me.lastBackupAt?h("div",{class:"muted",style:"margin-top:8px",text:"Last backup: "+fmtAt(S.me.lastBackupAt)}):null),
     h("div",{class:"card"},h("h2",{text:"Clear test data"}),h("div",{class:"muted",style:"margin-bottom:8px"},"Removes claims, deposits, activity and receipts. Employees, settings and the deletion log stay."),
       h("label",{text:"Type CLEAR to confirm"}),h("input",{value:C.txt,style:"max-width:200px",oninput:e=>{C.txt=e.target.value;wipe.disabled=C.txt.trim().toUpperCase()!=="CLEAR";}}),h("div",{style:"margin-top:10px"},wipe)));
-  if(S.cloud){ for(let i=0;i<3;i++) view.lastElementChild.remove(); view.append(...cloudSetupCards()); }
+  if(S.cloud){ for(let i=0;i<3;i++) view.lastElementChild.remove(); view.append(testCard(),...cloudSetupCards()); }
   return view;
 }
 
+
+/* ---------- testing period (shared database): go-live date and one-tap clean start ---------- */
+function testCard(){
+  let d=goLive(),txt=""; const on=testing();
+  const go=h("button",{class:"btn red",style:"margin-top:10px",disabled:true,onclick:()=>confirmBox("Clear all test data?","Deletes "+S.claims.length+" expenses, "+S.advances.length+" deposits, all receipts, attendance and activity, for everyone. It cannot be undone. Team, PINs, salaries and Setup stay.","Clear everything",clearTests,true)},"Clear all test data");
+  return h("div",{class:"card",id:"clearCard"},h("h2",{text:"Testing and go-live"}),h("label",{style:"margin-top:0",text:"Go-live date"}),h("input",{type:"date",value:d,style:"max-width:220px",oninput:e=>d=e.target.value}),
+    h("button",{class:"btn sec sm",style:"margin-left:8px",onclick:async()=>{if(!d)return toast("Choose a date.",true);const old=S.cfg;try{S.cfg={...S.cfg,goLive:d};await saveCfg();await logAct("go-live date",{date:d},"");S.cfgEdit=null;toast("Go-live date saved.");}catch(e){S.cfg=old;toast("Could not save ("+(e.message||e)+")",true);}}},"Save date"),
+    h("div",{class:"muted",style:"margin:10px 0",text:on?"Until this date you can delete any entry, including posted ones. From this date, posted entries and closed months are locked.":"The app is live. Posted entries and closed months are locked."}),
+    on?h("div",{},h("label",{text:"Clean start: type CLEAR to switch on the button"}),h("input",{style:"max-width:220px",autocapitalize:"characters",oninput:e=>{txt=e.target.value;go.disabled=txt.trim().toUpperCase()!=="CLEAR";}}),h("div",{},go)):null);
+}
+async function clearTests(){
+  if(S.busy) return; S.busy=true; const files=[...new Set([...S.claims.map(c=>c.receipt),...S.advances.map(a=>a.proof)].filter(Boolean))]; let left=0;
+  try{
+    const {error}=await CLOUD.sb.rpc("admin_clear_tests"); if(error) throw error;
+    for(let i=0;i<files.length;i+=100){ const r=await CLOUD.sb.storage.from("receipts").remove(files.slice(i,i+100)); if(r.error) left+=files.slice(i,i+100).length; }
+    S.att.edit=null; await CLOUD.reload(); S.msg={t:"All test data cleared. The next expense starts at number 0001."+(left?" "+left+" receipt files could not be deleted from storage.":""),bad:!!left};
+  }catch(e){ S.msg={t:/admin_clear_tests/.test(e.message||"")?"First run the database update (Attendance tab, Copy the update).":"Could not clear: "+CLOUD.friendly(e),bad:true}; }
+  S.busy=false; render(); window.scrollTo(0,0);
+}
 
 /* paste a whole list (e.g. copied from the accounting system) into categories or business lines */
 function pasteCard(title,hint,list,pfx,withAccount){

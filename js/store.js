@@ -81,6 +81,10 @@ const isClosed=m=>!!S.periods[m]?.closed;
 const serialNum=c=>{const m=/-(\d+)$/.exec(c.serial||"");return m?+m[1]:0;};
 function nextSerial(){const mx=S.claims.reduce((m,c)=>Math.max(m,serialNum(c)),0);return (S.cfg?.prefix||"PC")+"-"+String(mx+1).padStart(4,"0");}
 
+/* ---------- testing period: before the go-live date the admin may delete anything ---------- */
+const goLive=()=>S.cfg?.goLive||(typeof window!=="undefined"&&window.PCT_CONFIG&&window.PCT_CONFIG.goLive)||"";
+const testing=()=>!!goLive()&&new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Riyadh"})<goLive();
+
 /* ---------- balances ---------- */
 function calcBal(adv,claims,exceptId){
   const funded=adv.reduce((s,a)=>s+advSign(a)*(+a.amount||0),0);

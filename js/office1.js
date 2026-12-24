@@ -142,7 +142,7 @@ function viewDash(){
       :h("div",{class:"empty"},ic("search",34),h("div",{text:"Nothing matches these filters."})));
   const stale=!S.cloud&&S.claims.length&&(!S.me.lastBackupAt||(Date.now()-new Date(S.me.lastBackupAt))>7*864e5);
   return h("div",{class:"grid"},stale?h("div",{class:"s12"},h("div",{class:"note warn",style:"margin:0"},"All data lives on this device. Make a backup now: ",h("a",{href:"#",onclick:e=>{e.preventDefault();S.tab="setup";render();}},"Setup → Backup"),".")):null,
-    basis,h("div",{class:"s12"},kp),notSetCard(),cat,trend,mod,line,emp,ctl,typeof attDashCard==="function"?attDashCard():null,pipe,...cashCards(),tx);
+    S.cloud&&isAdmin()&&testing()?h("div",{class:"note warn s12",style:"margin:0"},"Testing until "+goLive()+". You can delete any entry. Before you go live: ",h("a",{href:"#",onclick:e=>{e.preventDefault();S.tab="setup";render();setTimeout(()=>document.getElementById("clearCard")?.scrollIntoView(),50);}},"clear all test data"),"."):null,basis,h("div",{class:"s12"},kp),notSetCard(),cat,trend,mod,line,emp,ctl,typeof attDashCard==="function"?attDashCard():null,pipe,...cashCards(),tx);
 }
 
 /* ---------- approvals ---------- */
@@ -231,6 +231,7 @@ async function downloadZip(rows){
   R.busy=""; S.msg={t:"ZIP saved – "+(withR.length-failed.length)+" receipts"+(miss.length?", "+miss.length+" claim(s) without a readable receipt are listed in _MISSING_receipts.txt":"")+"."}; render();
 }
 function delBlock(c){
+  if(testing()&&isAdmin()) return "";
   if(c.status==="posted") return "Posted – reverse it in your accounting system first";
   if(c.status==="approved"&&isClosed(monthOf(c.date))) return "Period "+monthOf(c.date)+" is closed – re-open it first";
   return "";
@@ -248,7 +249,7 @@ async function doDelete(list,reason){
 }
 function openDelete(list){
   if(!list.length) return; const total=sumT(list);
-  askReason(list.length===1?"Delete this expense?":"Delete "+list.length+" expenses?","This removes the record and its receipt from this device. It cannot be undone, but the deletion is kept in the log.","Delete permanently",r=>doDelete(list,r),{danger:true,placeholder:"e.g. duplicate scan, wrong receipt, test entry"});
+  askReason(list.length===1?"Delete this expense?":"Delete "+list.length+" expenses?",(testing()&&list.some(c=>c.status==="posted")?"Posted entries are included. If you entered them in your accounting system, delete them there too. ":"")+"This removes the record and its receipt for everyone. It cannot be undone, but the deletion is kept in the log.","Delete permanently",r=>doDelete(list,r),{danger:true,placeholder:"e.g. duplicate scan, wrong receipt, test entry"});
 }
 function openReject(c){
   askReason("Reject this approved expense?","It will stop counting against the employee's balance and will not be exported for posting. The record and your reason stay in the log.","Reject expense",async r=>{
