@@ -1,6 +1,7 @@
 /* Petty Cash Tracker – boot. MIT licensed. */
 "use strict";
 (async function boot(){
+  try{ await loadScript("js/attendance.js"); }catch(e){ console.error(e); }
   const cc=CLOUD.readConfig();
   if(cc){ try{ await CLOUD.boot(cc); }catch(e){ console.error(e); S.cloud=true; S.ready=true; S.me=null; S.cloudErr="Could not reach the shared database ("+CLOUD.friendly(e)+"). Check the internet connection and reload."; } }
   else { try{ await loadAll(); }catch(e){ console.error(e); S.ready=true; S.volatile=true; } }

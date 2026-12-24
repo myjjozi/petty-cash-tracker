@@ -68,7 +68,7 @@ const CLOUD={
   },
   async logout(){
     clearInterval(this.timer); await this.sb.auth.signOut().catch(()=>{});
-    try{localStorage.removeItem("pct-pins");}catch(e){} S.invite=null;S.bulkRes=null;S._stash=0;S.me=null;S.claims=[];S.advances=[];S.roster={};S.activity=[];S.audit=[];S.periods={};S.limits={};S.tab="";S.draft=null;this.sig="";this._bc={};render();
+    try{localStorage.removeItem("pct-pins");}catch(e){} S.invite=null;S.bulkRes=null;S._stash=0;S.me=null;S.claims=[];S.advances=[];S.roster={};S.activity=[];S.audit=[];S.periods={};S.limits={};S.att={rows:[],pay:{},cfg:null,state:"load",month:"",sql:""};S.dash={cat:null,model:null,line:null,emp:null,flag:null,basis:"all",allm:null};S.tab="";S.draft=null;this.sig="";this._bc={};render();
   },
   async changePin(code,oldPin,newPin){
     const {error:e1}=await this.sb.auth.signInWithPassword({email:this.emailFor(code),password:this.pw(code,oldPin)});
@@ -88,19 +88,30 @@ const CLOUD={
       this.fetchAll("activity","id,data","at").then(a=>a.slice(0,1500)),this.fetchAll("audit","id,data","at").then(a=>a.slice(0,1500))]);
     const roster={}; st.forEach(r=>roster[r.id]=this.staffOf(r));
     const mine=st.find(r=>r.user_id===this.uid&&r.active!==false);
-    let cfg=null,periods={},limits={}; se.forEach(r=>{ if(r.id==="cfg") cfg=r.data; else if(r.id==="limits") limits=r.data||{}; else if(r.id.startsWith("period:")){const m=r.id.slice(7);periods[m]={...r.data,id:m};} });
-    S.roster=roster; S.claims=cl.map(r=>r.data); S.advances=ad.map(r=>r.data); S.activity=ac.map(r=>r.data).reverse(); S.audit=au.map(r=>r.data).reverse(); S.periods=periods; S.limits=limits;
+    let cfg=null,periods={},limits={},attCfg=null; se.forEach(r=>{ if(r.id==="cfg") cfg=r.data; else if(r.id==="limits") limits=r.data||{}; else if(r.id==="att") attCfg=r.data; else if(r.id.startsWith("period:")){const m=r.id.slice(7);periods[m]={...r.data,id:m};} });
+    S.roster=roster; S.claims=cl.map(r=>r.data); S.advances=ad.map(r=>r.data); S.activity=ac.map(r=>r.data).reverse(); S.audit=au.map(r=>r.data).reverse(); S.periods=periods; S.limits=limits; S.att.cfg=attCfg;
     S.cfg=cfg||S.cfg||defaultCfg();
     if(mine){
       const role=mine.role==="admin"?"admin":mine.is_approver?"approver":"employee";
       S.me={id:"me",cloud:true,mode:role==="employee"?"employee":"office",role,empId:mine.id,name:mine.name,code:mine.code};
       if(role==="admin"&&!cfg) await this.put("meta",S.cfg).catch(()=>{});
+      await this.loadAtt(role);
     }else S.me=null;
     return mine;
   },
+  /* attendance rows (own rows for employees, everyone for the admin – enforced by the database) and salaries (admin only) */
+  async loadAtt(role){
+    const A=S.att, first=shiftM(monthOf(typeof attToday==="function"?attToday():today()),-1), from=(A.month&&A.month<first?A.month:first)+"-01";
+    try{
+      const out=[]; for(let i=0;;i+=1000){ const {data,error}=await this.sb.from("attendance").select("*").gte("day",from).order("day").order("id").range(i,i+999); if(error) throw error; out.push(...data); if(data.length<1000) break; }
+      let pay={}; if(role==="admin"){ const {data,error}=await this.sb.from("pay").select("emp_id,salary"); if(error) throw error; data.forEach(r=>pay[r.emp_id]=+r.salary); }
+      A.rows=out; A.pay=pay; A.state="ok"; A.from=from;
+      if(role==="admin"&&!A.cfg&&typeof attDefaults==="function"){ A.cfg={...attDefaults(),start:attToday()}; await this.put("att",A.cfg); }
+    }catch(e){ if(/PGRST205|42P01/.test(e.code||"")||/could not find the table|does not exist/i.test(e.message||"")) A.state="setup"; else { console.warn("attendance",e); if(A.state!=="ok") A.state="error"; } }
+  },
   signature(){
     const t=[S.claims.map(c=>c.id+"|"+c.status+"|"+(c.updatedAt||"")).join(),S.advances.map(a=>a.id+"|"+a.amount+"|"+(a.editedAt||"")).join(),
-      Object.values(S.roster).map(r=>[r.id,r.name,r.isApprover,r.active,r.phone,r.position].join("|")).join(),JSON.stringify(S.cfg),JSON.stringify(S.limits||{}),Object.keys(S.periods).map(m=>m+S.periods[m].closed).join(),S.activity.length,S.audit.length].join("#");
+      Object.values(S.roster).map(r=>[r.id,r.name,r.isApprover,r.active,r.phone,r.position].join("|")).join(),JSON.stringify(S.cfg),JSON.stringify(S.limits||{}),Object.keys(S.periods).map(m=>m+S.periods[m].closed).join(),S.activity.length,S.audit.length,S.att.state,JSON.stringify([S.att.rows,S.att.pay,S.att.cfg])].join("#");
     let x=0; for(let i=0;i<t.length;i++) x=(x*31+t.charCodeAt(i))|0; return x+":"+t.length;
   },
   async refresh(){
@@ -124,6 +135,7 @@ const CLOUD={
     if(s==="meta"){ if(o.id!=="cfg") return o; const {error}=await sb.from("settings").upsert({id:"cfg",data:o}); if(error) throw error; return o; }
     if(s==="periods"){ const {error}=await sb.from("settings").upsert({id:"period:"+o.id,data:o}); if(error) throw error; return o; }
     if(s==="limits"){ const {error}=await sb.from("settings").upsert({id:"limits",data:o.data}); if(error) throw error; return o; }
+    if(s==="att"){ const {error}=await sb.from("settings").upsert({id:"att",data:o}); if(error) throw error; return o; }
     if(s==="roster"){ const {error}=await sb.from("staff").update({name:o.name,position:o.position||"",phone:o.phone||"",is_approver:!!o.isApprover,active:o.active!==false}).eq("id",o.id); if(error) throw error; return o; }
     throw new Error("Not available in shared mode");
   },

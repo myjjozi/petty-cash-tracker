@@ -100,22 +100,23 @@ const TITLES={scan:["New expense","Scan a receipt – the details are filled in 
   appr:["Approvals","Receive claims, then approve, return or reject"],rec:["Records & receipts","Every expense on file, receipts, serial numbers, exports"],
   month:["Month-end","Check, export for your accounting system and close the period"],dash:["Dashboard","Spend, controls and approvals at a glance"],
   act:["Activity","Who did what, and when"],team:["Team","Employees and the files you send them"],eled:["Employee ledger","Every deposit and expense of one employee, with running balance"],
-  bal:["Deposits & balances","Record transfers to employees and see what each one holds"],setup:["Setup","Company, categories, backup and security"]};
+  att:["Attendance","Clock in and out, daily sheet and hours"],bal:["Deposits & balances","Record transfers to employees and see what each one holds"],setup:["Setup","Company, categories, backup and security"]};
 function tabsDef(){
   if(!S.me) return [];
   if(!isOffice()){
     const ret=S.claims.filter(c=>c.status==="returned").length, unsent=unsentClaims().length;
-    return [{g:"Workspace",k:"scan",t:"Scan receipt"},{k:"mine",t:"My expenses",b:ret||unsent||0}].concat(S.cloud?[{k:"dash",t:"My dashboard"}]:[]);
+    return [{g:"Workspace",k:"scan",t:"Scan receipt"},{k:"mine",t:"My expenses",b:ret||unsent||0}].concat(S.cloud?[{k:"att",t:"Attendance"},{k:"dash",t:"My dashboard"}]:[]);
   }
   const pend=S.claims.filter(c=>c.status==="submitted").length;
-  if(S.cloud&&!isAdmin()) return [{g:"Workspace",k:"appr",t:"Approvals",b:pend},{k:"dash",t:"Dashboard"},{k:"scan",t:"New expense"},{k:"mine",t:"My expenses",b:S.claims.filter(c=>c.empId===S.me.empId&&c.status==="returned").length||0},{g:"Finance",k:"rec",t:"Records"},{k:"bal",t:"Deposits"},{k:"eled",t:"Employee ledger"}];
-  return [{g:"Workspace",k:"dash",t:"Dashboard"},{k:"appr",t:"Approvals",b:pend},{k:"scan",t:"New expense"},
+  if(S.cloud&&!isAdmin()) return [{g:"Workspace",k:"appr",t:"Approvals",b:pend},{k:"dash",t:"Dashboard"},{k:"att",t:"Attendance"},{k:"scan",t:"New expense"},{k:"mine",t:"My expenses",b:S.claims.filter(c=>c.empId===S.me.empId&&c.status==="returned").length||0},{g:"Finance",k:"rec",t:"Records"},{k:"bal",t:"Deposits"},{k:"eled",t:"Employee ledger"}];
+  return [{g:"Workspace",k:"dash",t:"Dashboard"},...(S.cloud?[{k:"att",t:"Attendance"}]:[]),{k:"appr",t:"Approvals",b:pend},{k:"scan",t:"New expense"},
     {g:"Finance",k:"rec",t:"Records"},{k:"bal",t:"Deposits"},{k:"eled",t:"Employee ledger"},{k:"month",t:"Month-end"},{k:"act",t:"Activity"},
     {g:"Admin",k:"team",t:"Team"},{k:"setup",t:"Setup"}];
 }
 function monthPicker(){
   const ms=new Set(S.claims.map(c=>monthOf(c.date)).filter(Boolean)); ms.add(S.month); ms.add(today().slice(0,7));
-  return h("select",{class:"mp",onchange:e=>{S.month=e.target.value;S.month_.sel=null;render();}},[...ms].sort().reverse().map(m=>h("option",{value:m,text:mLabel(m,true),selected:m===S.month})));
+  const all=S.tab==="dash";
+  return h("select",{class:"mp","aria-label":"Period",onchange:e=>{const v=e.target.value;if(all)S.dash.allm=v==="all";if(v!=="all")S.month=v;S.month_.sel=null;render();}},all?h("option",{value:"all",text:"All months",selected:!!S.dash.allm}):null,[...ms].sort().reverse().map(m=>h("option",{value:m,text:mLabel(m,true),selected:m===S.month&&!(all&&S.dash.allm)})));
 }
 function topControls(){
   const ctl=[]; if(["dash","month"].includes(S.tab)) ctl.push(monthPicker());
@@ -125,7 +126,8 @@ function topControls(){
 function render(soft){
   const main=document.getElementById("main"); if(!main||!S.ready) return;
   if(soft&&main.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
-  const nav=document.getElementById("nav");
+  const nav=document.getElementById("nav"); const keep=soft?[...main.querySelectorAll(".tbl-wrap")].map(x=>x.scrollLeft):[];
+  if(S.tab==="dash"||!S.tab) dashPeriod();
   if(!S.me){ nav.replaceChildren(); document.getElementById("topctl").replaceChildren(); document.getElementById("ttl").textContent="Welcome"; document.getElementById("sub").textContent="";
     document.getElementById("who").textContent="–"; document.getElementById("role").textContent=""; document.getElementById("av").textContent="·"; main.replaceChildren(S.cloud?viewCloudLogin():viewOnboard()); return; }
   if(isOffice()&&S.me.pinHash&&!S.unlocked){ nav.replaceChildren(); document.getElementById("topctl").replaceChildren(); document.getElementById("ttl").textContent="Locked"; document.getElementById("sub").textContent=""; main.replaceChildren(viewLock()); return; }
@@ -135,16 +137,17 @@ function render(soft){
   nav.replaceChildren(...items);
   document.querySelector(".brand b").textContent=S.cfg?.company||"Petty Cash";
   const T=TITLES[S.tab]||["",""]; document.getElementById("ttl").textContent=(S.tab==="scan"&&onBehalf())?"New expense (admin)":T[0];
-  document.getElementById("sub").textContent=["dash","month"].includes(S.tab)?mLabel(S.month,true)+" · "+(S.cfg?.company||""):T[1];
+  document.getElementById("sub").textContent=["dash","month"].includes(S.tab)?(S.tab==="dash"&&S.dash.allm?"All months":mLabel(S.month,true))+" · "+(S.cfg?.company||""):T[1];
   document.getElementById("topctl").replaceChildren(...topControls());
   document.getElementById("who").textContent=S.me.name||"–"; document.getElementById("role").textContent=S.cloud?({admin:"Admin",approver:"Approver",employee:"Employee"}[S.me.role]||""):(isOffice()?"Office / approver":"Employee"); cloudChrome(); document.getElementById("av").textContent=initials(S.me.name);
-  const v={scan:viewScan,mine:viewMine,appr:viewAppr,month:viewMonth,dash:viewDash,bal:viewBal,setup:viewSetup,rec:viewRec,act:viewAct,team:viewTeam,eled:viewLedger}[S.tab];
+  const v={scan:viewScan,mine:viewMine,appr:viewAppr,month:viewMonth,dash:viewDash,bal:viewBal,setup:viewSetup,rec:viewRec,act:viewAct,team:viewTeam,eled:viewLedger,att:typeof viewAtt==="function"?viewAtt:()=>h("div",{class:"note bad"},"js/attendance.js is missing. Upload it to the js folder, then reload.")}[S.tab];
   const kids=[];
   if(S.volatile) kids.push(h("div",{class:"note bad"},"This browser window cannot save data (private mode?). Everything will be lost when you close it. Open the app in a normal window."));
   if(S.msg) kids.push(h("div",{class:"note"+(S.msg.bad?" bad":"")},S.msg.t));
   try{kids.push(v());}catch(e){kids.push(h("div",{class:"card"},"Something went wrong showing this page: "+e.message));console.error(e);}
   kids.push(h("div",{class:"muted",style:"text-align:center;margin-top:24px;font-size:12px"},(S.cloud?"Open source (MIT) · shared database · ":"Open source (MIT) · data stays on this device · "),h("a",{href:REPO_URL,target:"_blank",rel:"noopener",text:"View on GitHub"})));
   main.replaceChildren(...kids);
+  if(keep.length) main.querySelectorAll(".tbl-wrap").forEach((x,i)=>{if(keep[i])x.scrollLeft=keep[i];});
 }
 
 /* ---------- first run ---------- */

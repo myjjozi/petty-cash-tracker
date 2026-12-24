@@ -95,8 +95,8 @@ function viewLedger(){
 /* ---------- month-end ---------- */
 const acctFor=c=>c.account||acctOf(c);
 const taxFor=c=>(+c.vat>0&&validVat(c.vatNo))?"VAT on purchases "+Math.round((S.cfg.vatRate||0.15)*100)+"%":"Out of scope";
-const EXP_HEAD=["Date","Reference","Supplier","Supplier VAT no","Description","Account","Net","VAT","Total","Tax treatment","Paid through","Currency","Employee","Business line","Serial","Claim id"];
-const expRows=rows=>rows.map(c=>[c.date,c.invoiceNo||c.serial||"",c.supplier,c.vatNo,((c.serial?c.serial+" | ":"")+(c.supplier||"")+" – "+(catOf(c.categoryId)?.name||"")+(c.notes?" – "+c.notes:"")+" (petty cash, "+nm(c.empId)+")"),acctFor(c),c.net,c.vat,c.total,taxFor(c),S.cfg.paidThrough||"Petty Cash",S.cfg.currency,nm(c.empId),modelOf(c.modelId)?.name||"",c.serial||"",c.id]);
+const EXP_HEAD=["Date","Reference","Supplier","Supplier VAT no","Description","Account","Net","VAT","Total","Tax treatment","Paid through","Currency","Employee","Project","Business line","Serial","Claim id"];
+const expRows=rows=>rows.map(c=>[c.date,c.invoiceNo||c.serial||"",c.supplier,c.vatNo,((c.serial?c.serial+" | ":"")+(c.supplier||"")+" – "+(catOf(c.categoryId)?.name||"")+(c.notes?" – "+c.notes:"")+" (petty cash, "+nm(c.empId)+")"),acctFor(c),c.net,c.vat,c.total,taxFor(c),S.cfg.paidThrough||"Petty Cash",S.cfg.currency,nm(c.empId),modelOf(c.modelId)?.name||"",lineOf(c.modelId),c.serial||"",c.id]);
 function viewMonth(){
   const m=S.month; const L=S.claims.filter(c=>monthOf(c.date)===m); const pend=L.filter(c=>["submitted","returned"].includes(c.status));
   const toPost=L.filter(c=>c.status==="approved"); const posted=L.filter(c=>c.status==="posted");
@@ -107,7 +107,7 @@ function viewMonth(){
   const nNoProj=toPost.filter(c=>!c.modelId).length, selNoProj=sel.filter(c=>!c.modelId).length;
   const checks=[[pend.length===0,"Every claim for the month is decided",`${pend.length} claim(s) dated ${m} are still waiting for approval or correction`],
     [nNoR===0,"All approved claims have a receipt",`${nNoR} approved claim(s) have no receipt`],
-    [nNoProj===0,"Every claim has a project","${nNoProj} approved claim(s) have no project – choose it in the table below before posting"],
+    [nNoProj===0,"Every claim has a project",`${nNoProj} approved claim(s) have no project – choose it in the table below before posting`],
     [nNoAcc===0,"Every claim has an accounting account",`${nNoAcc} claim(s) have no account – type it below or set it for the category in Setup`]];
   const chk=h("div",{class:"card"},h("h2",{text:"Month-end checklist"}),checks.map(([ok,t,b])=>h("div",{class:"check"},h("span",{class:"dot "+(ok?"ok":"warn")}),h("span",{text:ok?t:b}))));
   const rows=toPost.map(c=>h("tr",{},h("td",{},h("input",{type:"checkbox",checked:!P.off.has(c.id),onchange:e=>{e.target.checked?P.off.delete(c.id):P.off.add(c.id);render();}})),
@@ -134,11 +134,11 @@ function viewMonth(){
 async function setClosed(m,v){const p={id:m,closed:v,by:S.me.name,at:nowIso()};S.periods[m]=p;await idb.put("periods",p);await logAct(v?"closed month":"re-opened month",{date:m},"");toast(v?"Month closed.":"Month re-opened.");}
 
 /* ---------- activity ---------- */
-const ACT_LABEL={submitted:"Submitted",resubmitted:"Resubmitted",withdrawn:"Withdrew",approved:"Approved",returned:"Returned",rejected:"Rejected",received:"Received file","received again":"Received correction",posted:"Posted",unposted:"Undid posting",deleted:"Deleted",deposit:"Recorded deposit","deposit edited":"Edited deposit","closed month":"Closed month","re-opened month":"Re-opened month","duplicate blocked":"Duplicate blocked"};
+const ACT_LABEL={submitted:"Submitted",resubmitted:"Resubmitted",withdrawn:"Withdrew",approved:"Approved",returned:"Returned",rejected:"Rejected",received:"Received file","received again":"Received correction",posted:"Posted",unposted:"Undid posting",deleted:"Deleted",deposit:"Recorded deposit","deposit edited":"Edited deposit","closed month":"Closed month","re-opened month":"Re-opened month","duplicate blocked":"Duplicate blocked","attendance edited":"Corrected attendance"};
 function viewAct(){
   const A=S.act; const who=[...new Set(S.activity.map(a=>a.by))].sort();
   const rows=S.activity.filter(a=>(!A.who||a.by===A.who)&&(A.action==="all"||a.action===A.action)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
-  const acts=["all","submitted","received","approved","returned","rejected","posted","deposit","deposit edited","deleted","duplicate blocked"];
+  const acts=["all","submitted","received","approved","returned","rejected","posted","deposit","deposit edited","deleted","duplicate blocked","attendance edited"];
   const tools=h("div",{class:"card"},h("div",{class:"row",style:"align-items:flex-end"},
     h("div",{style:"flex:0 0 260px"},h("label",{style:"margin-top:0",text:"Person"}),h("select",{onchange:e=>{A.who=e.target.value;render();}},h("option",{value:"",text:"Everyone"}),who.map(u=>h("option",{value:u,text:u,selected:A.who===u})))),
     h("div",{},h("label",{style:"margin-top:0",text:"Action"}),h("div",{class:"pills"},acts.map(k=>h("button",{class:"pill"+(A.action===k?" on":""),onclick:()=>{A.action=k;render();}},k==="all"?"All":(ACT_LABEL[k]||k)))))));
@@ -197,10 +197,10 @@ function viewSetup(){
   if(!S.cfgEdit) S.cfgEdit=JSON.parse(JSON.stringify(S.cfg)); const c=S.cfgEdit;
   const txt=(label,key,type)=>h("div",{},h("label",{text:label}),h("input",{type:type||"text",step:type==="number"?"0.01":null,value:c[key]??"",dir:"auto",oninput:e=>{c[key]=type==="number"?+e.target.value:e.target.value;}}));
   const catRows=c.categories.map((x,i)=>h("tr",{},h("td",{},h("input",{value:x.name,dir:"auto",oninput:e=>{x.name=e.target.value;}})),h("td",{},h("input",{value:x.account||"",placeholder:"e.g. 5210 Fuel expense",dir:"auto",oninput:e=>{x.account=e.target.value;}})),h("td",{},h("button",{class:"btn sec",onclick:()=>{c.categories.splice(i,1);render();}},"✕"))));
-  const modRows=c.models.map((x,i)=>h("tr",{},h("td",{},h("input",{value:x.name,dir:"auto",oninput:e=>{x.name=e.target.value;}})),h("td",{},h("button",{class:"btn sec",onclick:()=>{c.models.splice(i,1);render();}},"✕"))));
+  const modRows=c.models.map((x,i)=>h("tr",{},h("td",{},h("input",{value:x.name,dir:"auto",placeholder:"Project",oninput:e=>{x.name=e.target.value;}})),h("td",{},h("input",{value:x.line||"",placeholder:"Business line",dir:"auto",list:"bizlines",oninput:e=>{x.line=e.target.value;}})),h("td",{},h("button",{class:"btn sec",onclick:()=>{c.models.splice(i,1);render();}},"✕"))));
   const save=async()=>{
     const out=JSON.parse(JSON.stringify(c)); out.id="cfg"; out.categories=out.categories.filter(x=>x.name.trim()).map(x=>({...x,name:x.name.trim(),id:x.id||("c"+Math.random().toString(36).slice(2,8))}));
-    out.models=out.models.filter(x=>x.name.trim()).map(x=>({...x,name:x.name.trim(),id:x.id||("m"+Math.random().toString(36).slice(2,8))}));
+    out.models=out.models.filter(x=>x.name.trim()).map(x=>({...x,name:x.name.trim(),line:(x.line||"").trim(),id:x.id||("m"+Math.random().toString(36).slice(2,8))}));
     if(!out.categories.length) return toast("Keep at least one category.",true); if(!out.models.length) out.models=[{id:"general",name:"General"}];
     if(!(out.vatRate>=0&&out.vatRate<1)) return toast("VAT rate must be between 0 and 1 (0.15 = 15%).",true);
     S.cfg=out; await saveCfg(); S.cfgEdit=null; toast(S.cloud?"Setup saved. Everyone sees it right away.":"Setup saved. Send employees an update so their phones get the new categories.");
@@ -218,8 +218,8 @@ function viewSetup(){
       h("label",{style:"display:flex;gap:8px;align-items:center;color:var(--ink)"},h("input",{type:"checkbox",checked:c.enforceBalance,onchange:e=>{c.enforceBalance=e.target.checked;}}),"Warn when a claim exceeds the employee's balance")),
     h("div",{class:"card"},h("h2",{text:"Categories → default account in your accounting system"}),h("table",{},h("tbody",{},catRows)),h("button",{class:"btn sec sm",style:"margin-top:8px",onclick:()=>{c.categories.push({id:"",name:"",account:""});render();}},"+ Add category")),
     pasteCard("Paste a list of expense accounts","One per line, like: 5213 Repairs and Maintenance  (account code first, then the name). The code becomes the default account.",c.categories,"c",true),
-    h("div",{class:"card"},h("h2",{text:"Business lines / projects"}),h("table",{},h("tbody",{},modRows)),h("button",{class:"btn sec sm",style:"margin-top:8px",onclick:()=>{c.models.push({id:"",name:""});render();}},"+ Add business line")),
-    pasteCard("Paste a list of projects / business lines","One per line.",c.models,"m",false),
+    h("div",{class:"card"},h("h2",{text:"Projects → business line"}),h("div",{class:"muted",style:"margin-bottom:8px",text:"The dashboard totals both. If the business line is empty, the entry is counted as its own business line."}),h("datalist",{id:"bizlines"},[...new Set(c.models.map(x=>(x.line||"").trim()).filter(Boolean))].map(v=>h("option",{value:v}))),h("table",{},h("tbody",{},modRows)),h("button",{class:"btn sec sm",style:"margin-top:8px",onclick:()=>{c.models.push({id:"",name:""});render();}},"+ Add project")),
+    pasteCard("Paste a list of projects / business lines","One per line. To set the business line too, write: Project | Business line",c.models,"m",false),
     h("button",{class:"btn",onclick:save},"Save setup"),
     h("div",{class:"card",style:"margin-top:16px"},h("h2",{text:"Security"}),h("div",{class:"muted",style:"margin-bottom:8px"},"A PIN locks this device screen. It does not encrypt the data."),pinIn,
       h("div",{class:"row",style:"margin-top:10px"},h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:async()=>{const v=pinIn.value;if(v&&!/^\d{4,}$/.test(v))return toast("The PIN must be at least 4 digits.",true);if(!v)return toast("Type a new PIN first.",true);await setPin(v);pinIn.value="";toast("PIN saved.");}},"Save PIN"),
@@ -238,10 +238,10 @@ function viewSetup(){
 /* paste a whole list (e.g. copied from the accounting system) into categories or business lines */
 function pasteCard(title,hint,list,pfx,withAccount){
   let txt=""; const ta=h("textarea",{rows:5,dir:"auto",oninput:e=>txt=e.target.value});
-  const parse=()=>txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{ if(!withAccount) return {name:l}; const m=l.match(/^(\d[\d.-]*)\s+(.+)$/); return m?{name:m[2].trim(),account:m[1]+" "+m[2].trim()}:{name:l,account:""}; });
+  const parse=()=>txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{ if(!withAccount){const p=l.split(/\t|\|/).map(v=>v.trim());return p[1]?{name:p[0],line:p[1]}:{name:p[0]};} const m=l.match(/^(\d[\d.-]*)\s+(.+)$/); return m?{name:m[2].trim(),account:m[1]+" "+m[2].trim()}:{name:l,account:""}; });
   const mk=x=>({id:pfx+Math.random().toString(36).slice(2,8),...x});
   return h("div",{class:"card"},h("h2",{text:title}),h("div",{class:"muted",style:"margin-bottom:8px",text:hint}),ta,
     h("div",{class:"row",style:"margin-top:10px"},
       h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{const it=parse(); if(!it.length) return toast("Paste at least one line.",true); const have=new Set(list.map(x=>x.name.trim().toLowerCase())); let n=0; it.forEach(x=>{ if(!have.has(x.name.toLowerCase())){list.push(mk(x));have.add(x.name.toLowerCase());n++;} }); toast(n+" added. Press Save setup at the bottom."); render();}},"Add these"),
-      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{const it=parse(); if(!it.length) return toast("Paste at least one line.",true); confirmBox("Replace the whole list?","Claims that already use the old entries will show them as blank. Use this only before real claims exist.","Replace",()=>{list.splice(0,list.length,...it.map(mk)); toast(it.length+" entries loaded. Press Save setup at the bottom."); render();},true);}},"Replace the list")));
+      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>{const it=parse(); if(!it.length) return toast("Paste at least one line.",true); confirmBox("Replace the whole list?","Entries with the same name stay linked to their claims. Claims that use a name missing from the new list will show as Not set on the dashboard, where you can choose again.","Replace",()=>{const old=new Map(list.map(x=>[x.name.trim().toLowerCase(),x])); list.splice(0,list.length,...it.map(x=>{const o=old.get(x.name.toLowerCase());return o?{...o,...x,id:o.id||mk(x).id}:mk(x);})); toast(it.length+" entries loaded. Press Save setup at the bottom."); render();},true);}},"Replace the list")));
 }

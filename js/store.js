@@ -8,7 +8,8 @@ const S={
   ready:false,volatile:false,cloud:false,cloudErr:null,cfg:null,me:null,
   claims:[],advances:[],roster:{},activity:[],audit:[],periods:{},
   tab:"",month:today().slice(0,7),msg:null,busy:false,draft:null,unlocked:false,
-  dash:{cat:null,model:null,emp:null,flag:null},rec:{q:"",status:"all",month:"all",emp:"all",sel:new Set(),lim:60,busy:"",showLog:false},
+  att:{rows:[],pay:{},cfg:null,state:"load",month:"",sql:""},
+  dash:{cat:null,model:null,line:null,emp:null,flag:null,basis:"all",allm:null},rec:{q:"",status:"all",month:"all",emp:"all",sel:new Set(),lim:60,busy:"",showLog:false},
   act:{who:"",action:"all"},led:{key:null},month_:{sel:null},
 };
 
@@ -59,6 +60,8 @@ async function logAct(action,c,note){
 
 /* ---------- lookups ---------- */
 const cats=()=>S.cfg?.categories||[], models=()=>S.cfg?.models||[];
+/* a project belongs to a business line (Setup); with none set, the entry itself is the business line */
+const lineOf=id=>{const m=modelOf(id);return m?(String(m.line||"").trim()||m.name):"";};
 const catOf=id=>cats().find(c=>c.id===id), modelOf=id=>models().find(m=>m.id===id);
 /* per-employee limits (cloud): spending cap per day or month, and which expense types the person may use */
 const limitOf=id=>(S.limits&&S.limits[id])||{};
