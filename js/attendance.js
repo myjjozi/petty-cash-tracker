@@ -85,16 +85,18 @@ function viewAtt(){
   const A=S.att;
   if(A.state==="setup") return isAdmin()?setupCard():h("div",{class:"card muted"},"Attendance is not switched on yet. The admin has one step left.");
   if(A.state!=="ok") return h("div",{class:"card"},h("div",{text:"Could not load attendance."}),h("button",{class:"btn",style:"margin-top:10px",onclick:async()=>{await CLOUD.loadAtt(S.me.role);render();}},"Try again"));
-  return isAdmin()?h("div",{},boardCard(),clockCard(),monthCards(),attPayCard(),attSetupCard()):h("div",{style:"max-width:800px"},clockCard(),myMonth());
+  /* approvers see the whole team, without salaries or corrections; the database enforces the same rule */
+  if(isApprover()&&A.ver>=2) return h("div",{},boardCard(),clockCard(),monthCards());
+  return isAdmin()?h("div",{},A.ver>=2?null:setupCard(true),boardCard(),clockCard(),monthCards(),attPayCard(),attSetupCard()):h("div",{style:"max-width:800px"},clockCard(),myMonth());
 }
-function setupCard(){
+function setupCard(again){
   const A=S.att; if(!A.sql) fetch("js/attendance.sql").then(r=>r.ok?r.text():"").then(t=>{A.sql=t;if(S.tab==="att")render(true);}).catch(()=>{});
   const ref=(/^https:\/\/([a-z0-9]+)\.supabase\.co/.exec(CLOUD.url)||[])[1];
-  return h("div",{class:"card",style:"max-width:800px"},h("h2",{text:"Switch on attendance"}),
+  return h("div",{class:"card",style:"max-width:800px"},h("h2",{text:again?"Let approvers see the full team":"Switch on attendance"}),again?h("div",{class:"muted",style:"margin-bottom:10px",text:"Until you run this update, approvers see only their own attendance. Salaries stay visible to you only."}):null,
     h("ol",{style:"margin:0 0 14px;padding-left:20px;line-height:1.9"},["Copy the database update.","Open Supabase, paste it into the empty query and press Run.","Come back here and press Check again."].map(t=>h("li",{text:t}))),
     h("div",{class:"row"},h("button",{class:"btn",style:"flex:0 0 auto",disabled:!A.sql,onclick:async()=>{try{await navigator.clipboard.writeText(A.sql);S.msg={t:"Copied. Now open Supabase and paste it."};render();}catch(e){toast("Copy failed. Open js/attendance.sql on GitHub and copy it there.",true);}}},A.sql?"1. Copy the update":"Loading…"),
       h("a",{class:"btn sec",style:"flex:0 0 auto;padding:10px 6px",target:"_blank",rel:"noopener",href:"https://supabase.com/dashboard/project/"+(ref||"_")+"/sql/new"},"2. Open Supabase"),
-      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:async()=>{await CLOUD.loadAtt(S.me.role);if(A.state==="setup")toast("The update is not in the database yet.",true);else toast("Attendance is on.");}},"3. Check again")),
+      h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:async()=>{await CLOUD.reload();if(S.att.state==="setup"||S.att.ver<2)toast("The update is not in the database yet.",true);else toast(again?"Done. Approvers now see the full team.":"Attendance is on.");}},"3. Check again")),
     h("div",{class:"muted",style:"margin-top:12px",text:"It only adds things. Your receipts, deposits, team and PINs stay as they are."}));
 }
 const attState=(x,p)=>{ /* today, in words */
@@ -105,7 +107,7 @@ function boardCard(){
   const m=monthOf(attToday()), now=Date.now(), L=attTeam().map(p=>({p,r:attOf(p.id,m,now)})).map(o=>({...o,x:o.r.today,st:attState(o.r.today,o.p)}));
   const n=f=>L.filter(f).length, earned=r2(L.reduce((t,o)=>t+(o.r.t.earned||0),0));
   return h("div",{},h("div",{class:"kpis",style:"grid-template-columns:repeat(auto-fit,minmax(140px,1fr))"},
-      [[n(o=>o.x.open)+" of "+L.length,"In now"],[n(o=>!o.x.code),"Not in yet"],[n(o=>o.x.late),"Late today"],[money(earned),"Earned this month, "+(S.cfg.currency||"SAR")]].map(([v,t])=>h("div",{class:"kpi"},h("b",{text:v}),h("span",{text:t})))),
+      [[n(o=>o.x.open)+" of "+L.length,"In now"],[n(o=>!o.x.code),"Not in yet"],[n(o=>o.x.late),"Late today"],isAdmin()?[money(earned),"Earned this month, "+(S.cfg.currency||"SAR")]:[n(o=>["PL","SL","UL"].includes(o.x.code)),"On leave"]].map(([v,t])=>h("div",{class:"kpi"},h("b",{text:v}),h("span",{text:t})))),
     h("div",{class:"card"},h("h2",{},"Today",h("span",{class:"hint",text:attToday()+" · live"})),h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Employee","Status","In","Out","Hours"].map((t,i)=>h("th",{text:t,class:i>1?"num":""})))),
       h("tbody",{},L.map(o=>h("tr",{style:"cursor:pointer",onclick:()=>dayModal(o.p,o.x)},h("td",{},h("b",{text:o.p.name})),h("td",{style:"white-space:nowrap"},h("span",{class:"chip "+o.st[1],text:o.st[0]})),h("td",{class:"num",text:attTime(o.x.first)||"–"}),h("td",{class:"num",text:o.x.open?"–":attTime(o.x.last)||"–"}),h("td",{class:"num",style:"font-weight:650;white-space:nowrap",text:o.x.hours?hm(o.x.hours):"–"}))))))));
 }
@@ -126,9 +128,9 @@ function monthCards(){
   const tot={}; ["salary","present","absent","leave","late","hours","short","ot","accrued","ded","otPay","earned","fix"].forEach(k=>tot[k]=sum(k));
   const c=attCfg();
   return h("div",{},h("div",{class:"card"},h("h2",{},"Daily attendance",attMonthPick()),gw,
-      h("div",{class:"muted",style:"margin-top:10px",text:"Tap a day to correct it. P present · A absent · ! clock-out missing · R rest day · PL paid leave · SL sick · UL unpaid leave · H holiday · O day off · F fixed salary · dot before attendance started. Small number = hours."}),
-      h("div",{class:"row",style:"margin-top:12px"},h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:holidayModal},"Holiday for everyone"),h("button",{class:"btn",style:"flex:0 0 auto",onclick:()=>attExcel(m,L)},"Download Excel"))),
-    h("div",{class:"card"},h("h2",{},"Salary earned – "+mLabel(m,true),h("span",{class:"hint",text:"admin only"})),
+      h("div",{class:"muted",style:"margin-top:10px",text:(isAdmin()?"Tap a day to correct it.":"Tap a day to see its times.")+" P present · A absent · ! clock-out missing · R rest day · PL paid leave · SL sick · UL unpaid leave · H holiday · O day off · F fixed salary · dot before attendance started. Small number = hours."}),
+      h("div",{class:"row",style:"margin-top:12px"},isAdmin()?h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:holidayModal},"Holiday for everyone"):null,h("button",{class:"btn",style:"flex:0 0 auto",onclick:()=>attExcel(m,L)},"Download Excel"))),
+    !isAdmin()?null:h("div",{class:"card"},h("h2",{},"Salary earned – "+mLabel(m,true),h("span",{class:"hint",text:"admin only"})),
       tot.fix?h("div",{class:"note warn",text:(tot.fix===1?"1 day has":tot.fix+" days have")+" no clock-out. Counted as a full day until you correct it."}):null,
       h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Employee","Monthly salary","Present","Absent","Leave","Late","Hours","Short","Overtime","Salary to date","Deduction","Overtime pay","Earned to date"].map((t,i)=>h("th",{text:t,class:i?"num":"",style:i?"":stick})))),h("tbody",{},L.map(o=>line(o.p.name,o.t)),line("Total",tot,true)))),
       h("div",{class:"muted",style:"margin-top:10px",text:"Earned = salary × days passed ÷ "+dim+" − salary ÷ "+(c.basis==="cal"?dim:c.basis||30)+" for each missed day (short hours count as part of a day)"+(+c.otRate?" + overtime at "+c.otRate+"× the hourly rate.":". Overtime hours are shown but not paid until you set a rate below.")+" Before GOSI and advances."})));
@@ -146,6 +148,7 @@ const foot=(...b)=>h("div",{class:"row",style:"margin-top:16px;justify-content:f
 const errBox=()=>h("div",{class:"note bad",style:"display:none;margin:10px 0 0"});
 const showErr=(e,t)=>{e.style.display="block";e.textContent=t;};
 function dayModal(p,x){
+  if(!isAdmin()){ const bg=modal(p.name+" – "+x.d,[h("div",{class:"sumrow"},h("span",{text:"Status"}),h("b",{text:(x.code?codeText(x.code):"Not in yet")+(x.late?", late":"")})),...x.ss.map(s=>h("div",{class:"sumrow"},h("span",{text:"In – out"}),h("b",{text:attTime(s.time_in)+" – "+(attTime(s.time_out)||"no clock-out")}))),h("div",{class:"sumrow"},h("span",{text:"Hours"}),h("b",{text:x.hours?hm(x.hours):"–"})),x.note?h("div",{class:"sumrow"},h("span",{text:"Note"}),h("b",{text:x.note})):null].filter(Boolean)); return bg; }
   const rec=S.att.rows.filter(r=>r.emp_id===p.id&&r.day===x.d), k=rec.find(r=>r.kind!=="work"); let kind=k?k.kind:"work", reason="";
   const ss=x.ss.map(s=>({a:attTime(s.time_in),b:attTime(s.time_out),i:s.time_in,o:s.time_out||""})); const box=h("div"), err=errBox();
   const draw=()=>box.replaceChildren(...(kind!=="work"?[]:[...ss.map((s,i)=>h("div",{class:"row",style:"align-items:flex-end;flex-wrap:nowrap"},h("div",{style:"min-width:0"},h("label",{text:"In"}),h("input",{type:"time",value:s.a,oninput:e=>s.a=e.target.value})),h("div",{style:"min-width:0"},h("label",{text:"Out"}),h("input",{type:"time",value:s.b,oninput:e=>s.b=e.target.value})),h("button",{class:"iconbtn",style:"flex:0 0 38px;min-width:0",title:"Remove these times","aria-label":"Remove these times",onclick:()=>{ss.splice(i,1);draw();}},ic("x")))),
@@ -258,7 +261,7 @@ async function attBook(m,L){
   }
   const T=(k)=>r2(L.reduce((t,o)=>t+(o.t[k]||0),0)), days=[...Array(dim)].map((_,i)=>i+1), A=CL(4), Z=CL(3+dim), cnt=(r,ks,res)=>({formula:ks.map(k=>`COUNTIF(${A}${r}:${Z}${r},"${k}")`).join("+"),result:res}), codeN=(o,ks)=>o.days.filter(x=>ks.includes(x.code)).length;
   const sName="Salary "+tag;
-  sheet(sName,"SALARY EARNED BY ATTENDANCE",[{h:"No.",w:6},{h:"Code",w:13},{h:"Employee",w:34},{h:"Monthly Salary",w:16,fmt:NF,sum:1},{h:"Hours a Day",w:10,fmt:NF},{h:"Days Paid",w:10,fmt:NF},{h:"Missed Days",w:10,fmt:NF,sum:1},{h:"Hours Worked",w:12,fmt:NF,sum:1},{h:"Overtime Hours",w:12,fmt:NF,sum:1},{h:"Salary to Date",w:16,fmt:NF,sum:1},{h:"Deduction",w:14,fmt:NF,sum:1,red:1},{h:"Overtime Pay",w:14,fmt:NF,sum:1},{h:"Earned to Date",w:17,fmt:NF,sum:1,key:1}],
+  if(isAdmin()) sheet(sName,"SALARY EARNED BY ATTENDANCE",[{h:"No.",w:6},{h:"Code",w:13},{h:"Employee",w:34},{h:"Monthly Salary",w:16,fmt:NF,sum:1},{h:"Hours a Day",w:10,fmt:NF},{h:"Days Paid",w:10,fmt:NF},{h:"Missed Days",w:10,fmt:NF,sum:1},{h:"Hours Worked",w:12,fmt:NF,sum:1},{h:"Overtime Hours",w:12,fmt:NF,sum:1},{h:"Salary to Date",w:16,fmt:NF,sum:1},{h:"Deduction",w:14,fmt:NF,sum:1,red:1},{h:"Overtime Pay",w:14,fmt:NF,sum:1},{h:"Earned to Date",w:17,fmt:NF,sum:1,key:1}],
     L.map((o,i)=>{const r=16+i,t=o.t,u=t.units,ms=t.missed; return [i+1,o.p.code||"",o.p.name,t.hasSalary?t.salary:null,t.std,u,ms,r2(t.hours),t.ot,{formula:`ROUND(D${r}*F${r}/${dim},2)`,result:t.accrued},{formula:`IF(AND(G${r}>=F${r},F${r}>0),J${r},MIN(J${r},ROUND(D${r}/${t.basis}*G${r},2)))`,result:t.ded},{formula:`ROUND(I${r}*D${r}/${t.basis}/E${r}*${+c.otRate||0},2)`,result:t.otPay},{formula:`J${r}-K${r}+L${r}`,result:t.earned}];}),
     [["Salary to Date",l=>`SUM(J16:J${l})`,T("accrued")],["Deductions",l=>`-SUM(K16:K${l})`,-T("ded")],["Overtime Pay",l=>`SUM(L16:L${l})`,T("otPay")],["Earned to Date",l=>`SUM(M16:M${l})`,T("earned")]]);
   sheet("Attendance "+tag,"DAILY ATTENDANCE",[{h:"No.",w:6},{h:"Code",w:13},{h:"Employee",w:34},...days.map(d=>({h:String(d),w:5.5,mid:1,code:1})),{h:"Present",w:10,sum:1,mid:1},{h:"Absent",w:10,sum:1,mid:1,red:1},{h:"Leave",w:10,sum:1,mid:1}],

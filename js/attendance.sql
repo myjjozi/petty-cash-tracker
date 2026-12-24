@@ -19,6 +19,9 @@ create table if not exists public.attendance (
 create index if not exists attendance_emp_day on public.attendance (emp_id, day);
 create index if not exists attendance_day on public.attendance (day);
 
+-- the admin and approvers see everyone; an employee sees only their own rows. Version 2 tells the app this rule is in place.
+insert into public.settings (id, data) values ('att_ver', '{"v":2}') on conflict (id) do update set data = excluded.data;
+
 -- ---------- salaries: only the admin can read or change them ----------
 create table if not exists public.pay (
   emp_id     uuid primary key references public.staff(id) on delete cascade,
@@ -33,7 +36,7 @@ grant select on public.attendance to authenticated;
 grant select, insert, update, delete on public.pay to authenticated;
 
 drop policy if exists att_sel on public.attendance;
-create policy att_sel on public.attendance for select to authenticated using (public.is_admin() or emp_id = public.my_staff_id());
+create policy att_sel on public.attendance for select to authenticated using (public.is_reviewer() or emp_id = public.my_staff_id());
 drop policy if exists pay_all on public.pay;
 create policy pay_all on public.pay for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
