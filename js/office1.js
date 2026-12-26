@@ -84,19 +84,21 @@ function cashCards(){
 }
 function viewDash(){
   dashPeriod(); const D=S.dash,m=S.month,all=S.claims,cur=S.cfg.currency,onlyA=D.basis==="appr";
-  const live=all.filter(c=>c.status!=="rejected"), mc=D.allm?live:live.filter(c=>monthOf(c.date)===m);
-  const isA=c=>["approved","posted"].includes(c.status), inB=c=>!onlyA||isA(c);
-  const valid=mc.filter(isA), pend=mc.filter(c=>!isA(c)), shown=mc.filter(inB); /* shown = what every total and breakdown below adds up to */
-  const prevV=live.filter(c=>monthOf(c.date)===shiftM(m,-1)&&inB(c));
-  const ser=[-5,-4,-3,-2,-1,0].map(i=>{const x=shiftM(m,i);const v=live.filter(c=>monthOf(c.date)===x&&inB(c));
+  /* a returned claim is back with the employee: it stays listed, but its money is not counted until it is resubmitted */
+  const back=c=>c.status==="returned", live=all.filter(c=>c.status!=="rejected"), mc=D.allm?live:live.filter(c=>monthOf(c.date)===m);
+  const isA=c=>["approved","posted"].includes(c.status), inB=c=>!onlyA||isA(c), money_=c=>inB(c)&&!back(c);
+  const valid=mc.filter(isA), pend=mc.filter(c=>!isA(c)&&!back(c)), ret=mc.filter(back), shown=mc.filter(money_); /* shown = what every total and breakdown below adds up to */
+  const prevV=live.filter(c=>monthOf(c.date)===shiftM(m,-1)&&money_(c));
+  const ser=[-5,-4,-3,-2,-1,0].map(i=>{const x=shiftM(m,i);const v=live.filter(c=>monthOf(c.date)===x&&money_(c));
     return {m:x,posted:sumT(v.filter(c=>c.status==="posted")),appr:sumT(v.filter(c=>c.status==="approved")),pend:sumT(v.filter(c=>!isA(c))),vat:sumV(v),n:v.length,total:sumT(v)};});
   const fl=new Map(mc.map(c=>[c.id,flagsFor(c)]));
-  const flagged=shown.filter(c=>c.status!=="posted"&&fl.get(c.id).length); const serious=flagged.filter(c=>fl.get(c.id).some(x=>x.hard)).length;
+  const flagged=mc.filter(inB).filter(c=>c.status!=="posted"&&fl.get(c.id).length); const serious=flagged.filter(c=>fl.get(c.id).some(x=>x.hard)).length;
   const awaiting=S.claims.filter(c=>c.status==="submitted").length; const setF=(k,v)=>{D[k]=D[k]===v?null:v;render();if(D[k]) toTx();};
   const dl=f=>D.allm?h("span",{class:"delta",text:"all months"}):deltaEl(pctD(f(shown),f(prevV))), clear=()=>{D.cat=D.model=D.line=D.emp=D.flag=null;};
   const outside=D.allm?0:live.length-mc.length;
   const basis=h("div",{class:"s12",style:"display:flex;gap:8px;flex-wrap:wrap;align-items:center"},h("div",{class:"pills"},[["all","All submitted"],["appr","Approved only"]].map(([k,t])=>h("button",{class:"pill"+(D.basis===k?" on":""),"aria-pressed":String(D.basis===k),onclick:()=>{D.basis=k;render();}},t))),
     h("span",{class:"muted",text:onlyA?"Pending claims are left out":"Includes claims still waiting for approval"}),
+    ret.length?h("span",{class:"muted",text:"· "+ret.length+" returned ("+cur+" "+money(sumT(ret))+") not counted"}):null,
     outside?h("button",{class:"btn sec sm",onclick:()=>{D.allm=true;render();}},outside+" more in other months – show all"):null);
   const kp=h("div",{class:"kpis",style:"grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin:0"},
     tile({label:onlyA?"Approved spend":"Total spend",value:money(sumT(shown)),unit:cur,delta:dl(sumT),spark:sparkSvg(ser.map(s=>s.total)),click:()=>{clear();render();toTx();}}),
@@ -120,7 +122,7 @@ function viewDash(){
   const totC=sumT(shown); const pickCat=k=>{if(k!=="Other")setF("cat",k);};
   const cat=h("div",{class:"card s5"},h("h2",{},"By category",h("span",{class:"hint",text:"Click to filter"})),
     h("div",{class:"donutwrap"},donut(topC,totC,D.cat,pickCat,onlyA?"APPROVED":"SUBMITTED"),h("div",{class:"legend"},topC.length?topC.map(it=>h("div",{class:"lrow"+(D.cat===it.k?" on":""),onclick:()=>pickCat(it.k)},h("div",{class:"nm"},h("span",{class:"sw",style:`background:${it.col}`}),h("span",{text:it.k})),h("div",{class:"num",style:"font-weight:650",text:money(it.v)+" · "+(totC?Math.round(it.v/totC*100):0)+"%"}))):h("div",{class:"muted",text:"No expenses in this view."}))));
-  const cnt=code=>shown.filter(c=>fl.get(c.id).some(f=>f.code===code)).length;
+  const cnt=code=>mc.filter(inB).filter(c=>fl.get(c.id).some(f=>f.code===code)).length;
   const ctl=h("div",{class:"card s6"},h("h2",{},"Controls",h("span",{class:"hint",text:"Click to list"})),
     [["dupInv","Duplicate invoices"],["dupPay","Possible duplicate payments"],["vat","VAT problems"],["noRcpt","Missing receipts"],["bal","Over balance / no deposit"]].map(([k,t])=>{const n=cnt(k);
       return h("button",{class:"ctl"+(D.flag===k?" on":""),onclick:()=>setF("flag",k)},h("span",{class:"dot "+(n?"bad":"ok")}),h("span",{text:t}),h("b",{style:"color:var(--"+(n?"bad":"ok")+")",text:n}));}));
@@ -130,13 +132,13 @@ function viewDash(){
   const rows=mc.filter(c=>inB(c)&&(!D.cat||catN(c)===D.cat)&&(!D.model||modN(c)===D.model)&&(!D.line||lineN(c)===D.line)&&(!D.emp||c.empId===D.emp)
     &&(!D.flag||(D.flag==="any"?(c.status!=="posted"&&fl.get(c.id).length>0):fl.get(c.id).some(f=>f.code===D.flag)))).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   const chips=[[D.cat,"cat","Category"],[D.model,"model","Project"],[D.line,"line","Business line"],[D.emp&&nm(D.emp),"emp","Employee"],[D.flag&&({any:"Needs attention",dupInv:"Duplicate invoices",dupPay:"Duplicate payments",vat:"VAT problems",noRcpt:"Missing receipts",bal:"Balance"}[D.flag]),"flag","Flag"]].filter(x=>x[0]);
-  const tx=h("div",{class:"card s12",id:"dash-tx"},h("h2",{},"Transactions",h("span",{class:"hint",text:rows.length+" shown · "+cur+" "+money(sumT(rows))})),
+  const tx=h("div",{class:"card s12",id:"dash-tx"},h("h2",{},"Transactions",h("span",{class:"hint",text:rows.length+" shown · "+cur+" "+money(sumT(rows.filter(money_)))+(rows.some(back)?" · returned not counted":"")})),
     chips.length?h("div",{class:"pills",style:"margin-bottom:12px"},chips.map(([v,k,l])=>h("button",{class:"fchip",onclick:()=>{D[k]=null;render();}},l+": "+v,ic("x",13))),h("button",{class:"pill",onclick:()=>{clear();render();}},"Clear all")):null,
     rows.length?h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Date","Supplier","Employee","Category","Project","Amount","Status","Flags"].map((t,i)=>h("th",{text:t,class:i===5?"num":""})))),
       h("tbody",{},rows.slice(0,40).map(c=>{const f=fl.get(c.id)||[];const hard=f.some(x=>x.hard);
         return h("tr",{},h("td",{style:"white-space:nowrap",text:c.date}),
           h("td",{},c.receipt?h("a",{href:"#",onclick:e=>{e.preventDefault();viewReceipt(c.receipt);},style:"color:inherit;font-weight:600;text-decoration:none",text:c.supplier||"Unknown"}):h("span",{style:"font-weight:600",text:c.supplier||"Unknown"}),h("div",{class:"muted",text:c.invoiceNo?"Inv "+c.invoiceNo:"No invoice no."})),
-          h("td",{text:nm(c.empId)}),h("td",{text:catOf(c.categoryId)?.name||"–"}),h("td",{text:modelOf(c.modelId)?.name||"–"}),h("td",{class:"num",style:"font-weight:650",text:money(c.total)}),h("td",{},h("span",{class:"chip "+c.status,text:STAT[c.status]||c.status})),
+          h("td",{text:nm(c.empId)}),h("td",{text:catOf(c.categoryId)?.name||"–"}),h("td",{text:modelOf(c.modelId)?.name||"–"}),h("td",{class:"num",style:back(c)?"color:var(--mut);text-decoration:line-through":"font-weight:650",text:money(c.total)}),h("td",{},h("span",{class:"chip "+c.status,text:STAT[c.status]||c.status})),
           h("td",{},f.length&&c.status!=="posted"?h("span",{class:"flag"+(hard?" hard":""),"data-tip":f.map(x=>x.t).join("\n"),text:f.length+(f.length===1?" flag":" flags")}):h("span",{class:"faint",text:"–"})));}))),
       rows.length>40?h("div",{class:"muted",style:"margin-top:10px"},"Showing 40 of "+rows.length+". ",h("a",{href:"#",onclick:e=>{e.preventDefault();S.tab="rec";render();}},"Open Records for the full list")):null)
       :h("div",{class:"empty"},ic("search",34),h("div",{text:"Nothing matches these filters."})));
