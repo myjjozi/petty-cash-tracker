@@ -105,7 +105,7 @@ function tabsDef(){
   if(!S.me) return [];
   if(!isOffice()){
     const ret=S.claims.filter(c=>c.status==="returned").length, unsent=unsentClaims().length;
-    return [{g:"Workspace",k:"scan",t:"Scan receipt"},{k:"mine",t:"My expenses",b:ret||unsent||0}].concat(S.cloud?[{k:"att",t:"Attendance"},{k:"dash",t:"My dashboard"}]:[]);
+    return [{g:"Workspace",k:"scan",t:"Scan receipt"},{k:"mine",t:"My expenses",b:ret||unsent||0}].concat(S.cloud?[{k:"eled",t:"My ledger"},{k:"att",t:"Attendance"},{k:"dash",t:"My dashboard"}]:[]);
   }
   const pend=S.claims.filter(c=>c.status==="submitted").length;
   if(S.cloud&&!isAdmin()) return [{g:"Workspace",k:"appr",t:"Approvals",b:pend},{k:"dash",t:"Dashboard"},{k:"att",t:"Attendance"},{k:"scan",t:"New expense"},{k:"mine",t:"My expenses",b:S.claims.filter(c=>c.empId===S.me.empId&&c.status==="returned").length||0},{g:"Finance",k:"rec",t:"Records"},{k:"bal",t:"Deposits"},{k:"eled",t:"Employee ledger"}];
@@ -136,7 +136,7 @@ function render(soft){
     items.push(h("button",{class:"navbtn"+(S.tab===t.k?" on":""),onclick:()=>{S.tab=t.k;S.msg=null;render();window.scrollTo(0,0);}},ic(t.k==="scan"?"scan":t.k),h("span",{text:t.t}),t.b?h("span",{class:"badge",text:t.b}):null)); });
   nav.replaceChildren(...items);
   document.querySelector(".brand b").textContent=S.cfg?.company||"Petty Cash";
-  const T=TITLES[S.tab]||["",""]; document.getElementById("ttl").textContent=(S.tab==="scan"&&onBehalf())?"New expense (admin)":T[0];
+  const T=S.tab==="eled"&&!isOffice()?["My ledger",S.me.name||"Your deposits, expenses and running balance"]:TITLES[S.tab]||["",""]; document.getElementById("ttl").textContent=(S.tab==="scan"&&onBehalf())?"New expense (admin)":T[0];
   document.getElementById("sub").textContent=["dash","month"].includes(S.tab)?(S.tab==="dash"&&S.dash.allm?"All months":mLabel(S.month,true))+" · "+(S.cfg?.company||""):T[1];
   document.getElementById("topctl").replaceChildren(...topControls());
   document.getElementById("who").textContent=S.me.name||"–"; document.getElementById("role").textContent=S.cloud?({admin:"Admin",approver:"Approver",employee:"Employee"}[S.me.role]||""):(isOffice()?"Office / approver":"Employee"); cloudChrome(); document.getElementById("av").textContent=initials(S.me.name);

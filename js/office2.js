@@ -70,14 +70,15 @@ function viewBal(){
 /* ---------- employee ledger ---------- */
 function viewLedger(){
   const P=people(); const withAct=P.filter(p=>p.adv.length||p.claims.length);
-  const key=P.some(p=>p.id===S.led.key)?S.led.key:((withAct[0]||P[0]||{}).id||null);
+  /* an employee gets his own ledger only: no list to choose from (the database also sends him no one else's rows) */
+  const own=!isOffice(); const key=own?S.me.empId:P.some(p=>p.id===S.led.key)?S.led.key:((withAct[0]||P[0]||{}).id||null);
   const cur=P.find(p=>p.id===key);
-  const pick=h("div",{class:"card"},h("div",{class:"row",style:"align-items:flex-end"},h("div",{style:"flex:0 0 360px;max-width:100%"},h("label",{style:"margin-top:0",text:"Employee"}),
+  const pick=own?null:h("div",{class:"card"},h("div",{class:"row",style:"align-items:flex-end"},h("div",{style:"flex:0 0 360px;max-width:100%"},h("label",{style:"margin-top:0",text:"Employee"}),
     h("select",{onchange:e=>{S.led.key=e.target.value;render();}},P.map(p=>h("option",{value:p.id,selected:p.id===key,text:p.name+(p.position?" – "+p.position:"")+((p.adv.length||p.claims.length)?"":"  (no activity)")}))))));
   if(!cur) return h("div",{},pick,emptyState("rec","No employees yet","Add employees in Team."));
   const b=cur.b;
-  const kp=h("div",{class:"kpis"},h("div",{class:"kpi"},h("b",{text:money(b.funded)}),h("span",{text:"Deposited"})),h("div",{class:"kpi"},h("b",{text:money(b.spent)}),h("span",{text:"Spent (approved + posted)"})),
-    h("div",{class:"kpi"},h("b",{text:money(b.pending)}),h("span",{text:"Pending approval"})),h("div",{class:"kpi"},h("b",{style:"color:"+balCls(b),text:money(b.reimburse>0?b.reimburse:Math.max(0,b.avail))}),h("span",{text:b.reimburse>0?"Company must reimburse":"Available balance"})));
+  const kp=h("div",{class:"kpis",style:own?"grid-template-columns:repeat(auto-fit,minmax(140px,1fr))":""},h("div",{class:"kpi"},h("b",{text:money(b.funded)}),h("span",{text:"Deposited"})),h("div",{class:"kpi"},h("b",{text:money(b.spent)}),h("span",{text:"Spent (approved + posted)"})),
+    h("div",{class:"kpi"},h("b",{text:money(b.pending)}),h("span",{text:"Pending approval"})),h("div",{class:"kpi"},h("b",{style:"color:"+balCls(b),text:money(b.reimburse>0?b.reimburse:Math.max(0,b.avail))}),h("span",{text:b.reimburse>0?(own?"Company owes you":"Company must reimburse"):"Available balance"})));
   const ev=[...cur.adv.map(a=>({d:a.date,t:(a.at||"")+"a",label:ADV_KIND[a.kind]||"Deposit",sub:[a.ref,a.note].filter(Boolean).join(" · "),stat:"deposit",inn:advSign(a)>0?+a.amount:0,out:advSign(a)<0?+a.amount:0,proof:a.proof,adv:a,extra:"by "+a.by+(a.self?" (self)":"")+(a.edits&&a.edits.length?" · edited":"")})),
     ...cur.claims.filter(c=>["submitted","approved","posted"].includes(c.status)).map(c=>({d:c.date,t:(c.createdAt||"")+"c",label:c.supplier||"Expense",sub:[c.serial,c.invoiceNo&&("Inv "+c.invoiceNo),catOf(c.categoryId)?.name,modelOf(c.modelId)?.name].filter(Boolean).join(" · "),stat:c.status,inn:0,out:+c.total||0,proof:c.receipt,extra:""}))]
     .sort((x,y)=>String(x.d+(x.t.endsWith("a")?"0":"1")+x.t).localeCompare(String(y.d+(y.t.endsWith("a")?"0":"1")+y.t)));

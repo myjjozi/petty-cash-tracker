@@ -63,7 +63,7 @@ function notSetCard(){
   const sel=(c,list,key,ok)=>ok?null:h("select",{style:"border-color:var(--bad)",onchange:e=>save(c,{[key]:e.target.value})},h("option",{value:"",text:key==="modelId"?"Choose project":"Choose category"}),list.map(x=>h("option",{value:x.id,text:x.name})));
   return h("div",{class:"card s12"},h("h2",{},L.length+" expense"+(L.length===1?"":"s")+" without a category or project"),L.slice(0,20).map(c=>h("div",{class:"row",style:"align-items:center;margin-bottom:8px"},h("div",{},h("b",{text:c.supplier||"Unknown"}),h("div",{class:"muted",text:c.date+" · "+money(c.total)+" · "+nm(c.empId)})),sel(c,cats(),"categoryId",catOf(c.categoryId)),sel(c,models(),"modelId",modelOf(c.modelId)))));
 }
-const goTab=k=>{const ok=tabsDef().some(t=>t.k===k); S.tab=ok?k:"rec"; render(); window.scrollTo&&window.scrollTo(0,0);};
+const goTab=k=>{const ok=tabsDef().some(t=>t.k===k); S.tab=ok?k:isOffice()?"rec":k==="bal"?"eled":"mine"; render(); window.scrollTo&&window.scrollTo(0,0);};
 const toTx=()=>setTimeout(()=>{const e=document.getElementById("dash-tx"); if(e) e.scrollIntoView({behavior:"smooth",block:"start"});},40);
 const balCls=b=>b.reimburse>0?"var(--bad)":"var(--ok)";
 
