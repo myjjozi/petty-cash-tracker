@@ -115,8 +115,10 @@ function tabsDef(){
 }
 function monthPicker(){
   const ms=new Set(S.claims.map(c=>monthOf(c.date)).filter(Boolean)); ms.add(S.month); ms.add(today().slice(0,7));
+  /* from 2027 every month of the year, used or not; from December, the whole next year too */
+  const [ty,tm]=today().split("-").map(Number); for(let i=ty>2026?ty*12:ty*12+tm-1,end=(tm===12?ty+1:ty)*12+11;i<=end;i++) ms.add(Math.floor(i/12)+"-"+String(i%12+1).padStart(2,"0"));
   const all=S.tab==="dash";
-  return h("select",{class:"mp","aria-label":"Period",onchange:e=>{const v=e.target.value;if(all)S.dash.allm=v==="all";if(v!=="all")S.month=v;S.month_.sel=null;render();}},all?h("option",{value:"all",text:"All months",selected:!!S.dash.allm}):null,[...ms].sort().reverse().map(m=>h("option",{value:m,text:mLabel(m,true),selected:m===S.month&&!(all&&S.dash.allm)})));
+  return h("select",{class:"mp","aria-label":"Period",onchange:e=>{const v=e.target.value;if(all)S.dash.allm=v==="all";if(v!=="all")S.month=v;S.month_.sel=null;render();}},all?h("option",{value:"all",text:"All months",selected:!!S.dash.allm}):null,[...ms].sort().map(m=>h("option",{value:m,text:mLabel(m,true),selected:m===S.month&&!(all&&S.dash.allm)})));
 }
 function topControls(){
   const ctl=[]; if(["dash","month"].includes(S.tab)) ctl.push(monthPicker());
