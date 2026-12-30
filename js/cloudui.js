@@ -99,16 +99,16 @@ function limitCell(p){
   const L=limitOf(p.id); const n=(L.cats||[]).length;
   return h("div",{style:"min-width:170px"},
     h("div",{style:"font-size:13px;font-weight:600",text:L.cap?money(L.cap)+" / "+(L.per==="day"?"day":"month"):"No limit"}),
-    h("div",{class:"muted",style:"font-size:12px",text:n?n+" expense type"+(n===1?"":"s")+" assigned":"All expense types"}),
-    h("button",{class:"btn sec sm",style:"margin-top:6px",onclick:()=>limitsModal(p)},"Set limit & types"));
+    h("div",{class:"muted",style:"font-size:12px",text:n?n+" of "+cats().length+" expense types allowed":"All expense types allowed"}),
+    h("button",{class:"btn sec sm",style:"margin-top:6px",onclick:()=>limitsModal(p)},"Allowed expenses & limit"));
 }
 function limitsModal(p){
   const L={cap:limitOf(p.id).cap||"",per:limitOf(p.id).per||"month",cats:new Set(limitOf(p.id).cats||[])}; let q="";
   const list=h("div",{style:"max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:12px"}); const cnt=h("div",{class:"muted",style:"margin:6px 0"});
   const draw=()=>{const t=q.trim().toLowerCase(); const m=cats().filter(c=>!t||c.name.toLowerCase().includes(t)||String(c.account||"").toLowerCase().includes(t));
-    list.replaceChildren(...m.map(c=>h("label",{style:"display:flex;gap:10px;align-items:center;margin:0;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;color:var(--ink)"},h("input",{type:"checkbox",checked:L.cats.has(c.id),onchange:e=>{e.target.checked?L.cats.add(c.id):L.cats.delete(c.id);cnt.textContent=L.cats.size?L.cats.size+" assigned":"None ticked = all expense types allowed";}}),c.name)));
-    cnt.textContent=L.cats.size?L.cats.size+" assigned":"None ticked = all expense types allowed";};
-  const bg=modal("Limit and expense types – "+p.name,[
+    list.replaceChildren(...grouped(m).flatMap(g=>[h("label",{style:"display:flex;gap:10px;align-items:center;margin:0;padding:10px 12px;background:var(--surface2);border-bottom:1px solid var(--line);cursor:pointer;color:var(--ink);font-weight:700;font-size:13px"},h("input",{type:"checkbox",checked:g.items.every(c=>L.cats.has(c.id)),onchange:e=>{g.items.forEach(c=>e.target.checked?L.cats.add(c.id):L.cats.delete(c.id));draw();}}),g.title),...g.items.map(c=>h("label",{style:"display:flex;gap:10px;align-items:center;margin:0;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;color:var(--ink)"},h("input",{type:"checkbox",checked:L.cats.has(c.id),onchange:e=>{e.target.checked?L.cats.add(c.id):L.cats.delete(c.id);draw();}}),h("span",{style:"flex:1"},c.name),h("span",{class:"xpc",text:codeOf(c)})))]));
+    cnt.textContent=L.cats.size?L.cats.size+" of "+cats().length+" allowed":"None ticked = all expense types allowed";};
+  const bg=modal("Allowed expenses and limit – "+p.name,[
     h("div",{class:"muted",style:"margin-bottom:8px"},"The limit counts every claim that is pending, approved or posted. When a claim would go over it, the employee cannot submit it."),
     h("div",{class:"row"},h("div",{},h("label",{text:"Spending limit ("+(S.cfg.currency||"SAR")+") – leave empty for no limit"}),h("input",{type:"number",step:"0.01",inputmode:"decimal",value:L.cap,oninput:e=>{L.cap=e.target.value;}})),
       h("div",{},h("label",{text:"Per"}),h("select",{onchange:e=>{L.per=e.target.value;}},h("option",{value:"month",text:"Month",selected:L.per!=="day"}),h("option",{value:"day",text:"Day",selected:L.per==="day"})))),
@@ -159,7 +159,7 @@ function viewTeamCloud(){
   return h("div",{},inviteCard(),bulkResultCard(),
     h("div",{class:"card"},h("h2",{},"Employees",h("span",{class:"hint",text:P.filter(p=>p.active).length+" active"})),
       h("div",{class:"muted",style:"margin-bottom:10px"},"Each employee signs in with their code and PIN on their own phone. Tick “Can approve” for the people who may approve claims – everyone else can only submit and see their own expenses. Only you (admin) can record deposits, close months and change setup."),
-      h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Name","Code · phone","Role","Limit · expense types","Claims","Balance",""].map((t,i)=>h("th",{text:t,class:i===4||i===5?"num":""})))),h("tbody",{},rows))),addBox),
+      h("div",{class:"tbl-wrap"},h("table",{},h("thead",{},h("tr",{},["Name","Code · phone","Role","Allowed expenses · limit","Claims","Balance",""].map((t,i)=>h("th",{text:t,class:i===4||i===5?"num":""})))),h("tbody",{},rows))),addBox),
     bulkCard());
 }
 

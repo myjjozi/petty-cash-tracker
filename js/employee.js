@@ -74,19 +74,20 @@ function scanFlags(c){
   if(d&&d.dup&&!f.some(x=>x.code==="dupInv")) f.unshift({code:"dupInv",hard:true,t:"DUPLICATE – invoice no. "+c.invoiceNo+" was already uploaded by "+d.dup.by+" on "+(d.dup.date||"?")+" ("+money(d.dup.total)+(d.dup.supplier?", "+d.dup.supplier:"")+"). An invoice number can be claimed only once."});
   return f;
 }
-/* searchable expense-type picker: only the types assigned to this employee */
+/* one heading for all expense types; tap to open, then a group, then the type. Only the types this employee may use are listed. */
 function catPicker(d,A,empId){
-  const list=catsFor(empId); const cur=()=>catOf(d.categoryId);
-  const inp=h("input",{placeholder:"Click, then search or choose the expense type…",value:cur()?cur().name:"",dir:"auto",autocomplete:"off",class:A.categoryId&&d.categoryId?"auto":""});
-  const dd=h("div",{class:"pickdd hide"});
-  const pick=c=>{d.categoryId=c.id;A.categoryId=false;inp.value=c.name;inp.classList.remove("auto");dd.classList.add("hide");updScanFlags();};
-  const match=q=>{const t=(q||"").trim().toLowerCase();return list.filter(c=>!t||c.name.toLowerCase().includes(t)||String(c.account||"").toLowerCase().includes(t));};
-  const draw=q=>{const m=match(q);dd.replaceChildren(...(m.length?m.map(c=>h("button",{type:"button",class:"pickopt"+(c.id===d.categoryId?" on":""),onmousedown:e=>{e.preventDefault();pick(c);}},c.name)):[h("div",{class:"muted",style:"padding:10px 12px",text:list.length?"No match – try another word":"No expense types are assigned to you yet. Ask the admin."})]));};
-  inp.onfocus=()=>{inp.select();draw("");dd.classList.remove("hide");};
-  inp.oninput=()=>{draw(inp.value);dd.classList.remove("hide");};
-  inp.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();const m=match(inp.value);if(m[0])pick(m[0]);}};
-  inp.onblur=()=>setTimeout(()=>{dd.classList.add("hide");inp.value=cur()?cur().name:"";},160);
-  return h("div",{},h("div",{class:"picker"},inp,dd),h("div",{class:"muted",style:"margin-top:4px",text:list.length+" expense type"+(list.length===1?"":"s")+" available to choose from"}));
+  const list=catsFor(empId), root=h("div",{class:"xp"}); let q="";
+  const pick=c=>{d.categoryId=c.id;A.categoryId=false;d.xpOpen=false;q="";draw();updScanFlags();};
+  const opt=c=>h("button",{type:"button",class:"xpopt"+(c.id===d.categoryId?" on":""),onclick:()=>pick(c)},h("span",{class:"xpn"},catLabel(c)),h("span",{class:"xpc",text:codeOf(c)}));
+  const body=h("div");
+  const fill=()=>{ const t=q.trim().toLowerCase(), hit=c=>[c.name,c.account,...(accOf(c)||[]).slice(1,5)].some(v=>String(v||"").toLowerCase().includes(t));
+    const G=grouped(list.filter(c=>!t||hit(c))), all=!!t||list.length<=12, cur=catOf(d.categoryId); if(d.xpGrp===undefined) d.xpGrp=cur?groupOf(cur):null;
+    body.replaceChildren(...(G.length?G.flatMap(g=>{const on=all||d.xpGrp===g.key; return [h("button",{type:"button",class:"xpg"+(on?" on":""),"aria-expanded":String(on),onclick:()=>{if(all)return;d.xpGrp=on?null:g.key;fill();}},h("span",{text:g.title}),h("span",{class:"xpc",text:g.items.length}),all?null:h("span",{class:"xpa",text:on?"▴":"▾"})),...(on?g.items.map(opt):[])];})
+      :[h("div",{class:"muted",style:"padding:12px 14px",text:list.length?"No match – try another word":"No expense types are assigned to you yet. Ask the admin."})])); };
+  const draw=()=>{ const cur=catOf(d.categoryId), open=!!d.xpOpen;
+    root.replaceChildren(h("button",{type:"button",class:"xph"+(A.categoryId&&cur?" auto":"")+(cur?" sel":""),"aria-expanded":String(open),onclick:()=>{d.xpOpen=!open;draw();}},h("span",{class:"xpn"},cur?catLabel(cur):"Choose the type of expense"),h("span",{class:"xpc",text:cur?codeOf(cur):list.length}),h("span",{class:"xpa",text:open?"▴":"▾"})),
+      ...(open?[h("div",{class:"xpb"},list.length>12?h("input",{type:"search",placeholder:"Search expense types…",dir:"auto",value:q,oninput:e=>{q=e.target.value;fill();}}):null,body)]:[])); if(open) fill(); };
+  draw(); return root;
 }
 function limitBar(empId,date,exclude){
   if(!S.cloud||!empId) return null; const b=balanceOf(empId); const ci=capInfo(empId,date||today(),exclude);

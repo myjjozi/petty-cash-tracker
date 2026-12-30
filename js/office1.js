@@ -122,6 +122,12 @@ function viewDash(){
   const totC=sumT(shown); const pickCat=k=>{if(k!=="Other")setF("cat",k);};
   const cat=h("div",{class:"card s5"},h("h2",{},"By category",h("span",{class:"hint",text:"Click to filter"})),
     h("div",{class:"donutwrap"},donut(topC,totC,D.cat,pickCat,onlyA?"APPROVED":"SUBMITTED"),h("div",{class:"legend"},topC.length?topC.map(it=>h("div",{class:"lrow"+(D.cat===it.k?" on":""),onclick:()=>pickCat(it.k)},h("div",{class:"nm"},h("span",{class:"sw",style:`background:${it.col}`}),h("span",{text:it.k})),h("div",{class:"num",style:"font-weight:650",text:money(it.v)+" · "+(totC?Math.round(it.v/totC*100):0)+"%"}))):h("div",{class:"muted",text:"No expenses in this view."}))));
+  /* every expense type under one heading; tap to open the groups and the accounts */
+  const types=isOffice()?cats():catsFor(S.me.empId), tv=c=>(byCat[c.name]||{v:0}).v, loose=Object.keys(byCat).filter(k=>!types.some(c=>c.name===k));
+  const allT=h("div",{class:"card s12 xp",style:"padding:0;overflow:hidden"},h("button",{type:"button",class:"xph",style:"border:0;border-radius:0","aria-expanded":String(!!D.xp),onclick:()=>{D.xp=!D.xp;render();}},h("span",{class:"xpn",style:"font-weight:700",text:"All types of expense"}),h("span",{class:"xpc",text:types.length}),h("b",{class:"num",text:cur+" "+money(totC)}),h("span",{class:"xpa",text:D.xp?"▴":"▾"})),
+    ...(D.xp?grouped(types).flatMap(g=>{const on=D.xpGrp===g.key;return [h("button",{type:"button",class:"xpg"+(on?" on":""),"aria-expanded":String(on),onclick:()=>{D.xpGrp=on?null:g.key;render();}},h("span",{text:g.title}),h("span",{class:"xpc",text:g.items.length}),h("b",{class:"num",text:money(g.items.reduce((t,c)=>t+tv(c),0))}),h("span",{class:"xpa",text:on?"▴":"▾"})),
+      ...(on?g.items.map(c=>h("button",{type:"button",class:"xpopt"+(D.cat===c.name?" on":""),onclick:()=>setF("cat",c.name)},h("span",{class:"xpn"},catLabel(c)),h("span",{class:"xpc",text:codeOf(c)}),h("span",{class:"num"+(tv(c)?"":" faint"),text:tv(c)?money(tv(c)):"–"}))):[])];})
+      .concat(loose.map(k=>h("button",{type:"button",class:"xpopt",onclick:()=>setF("cat",k)},h("span",{class:"xpn",text:k}),h("span",{class:"num",text:money(byCat[k].v)})))):[]));
   const cnt=code=>mc.filter(inB).filter(c=>fl.get(c.id).some(f=>f.code===code)).length;
   const ctl=h("div",{class:"card s6"},h("h2",{},"Controls",h("span",{class:"hint",text:"Click to list"})),
     [["dupInv","Duplicate invoices"],["dupPay","Possible duplicate payments"],["vat","VAT problems"],["noRcpt","Missing receipts"],["bal","Over balance / no deposit"]].map(([k,t])=>{const n=cnt(k);
@@ -144,7 +150,7 @@ function viewDash(){
       :h("div",{class:"empty"},ic("search",34),h("div",{text:"Nothing matches these filters."})));
   const stale=!S.cloud&&S.claims.length&&(!S.me.lastBackupAt||(Date.now()-new Date(S.me.lastBackupAt))>7*864e5);
   return h("div",{class:"grid"},stale?h("div",{class:"s12"},h("div",{class:"note warn",style:"margin:0"},"All data lives on this device. Make a backup now: ",h("a",{href:"#",onclick:e=>{e.preventDefault();S.tab="setup";render();}},"Setup → Backup"),".")):null,
-    S.cloud&&isAdmin()&&testing()?h("div",{class:"note warn s12",style:"margin:0"},"Testing until "+goLive()+". You can delete any entry. Before you go live: ",h("a",{href:"#",onclick:e=>{e.preventDefault();S.tab="setup";render();setTimeout(()=>document.getElementById("clearCard")?.scrollIntoView(),50);}},"clear all test data"),"."):null,basis,h("div",{class:"s12"},kp),notSetCard(),cat,trend,mod,line,emp,ctl,typeof attDashCard==="function"?attDashCard():null,pipe,...cashCards(),tx);
+    S.cloud&&isAdmin()&&testing()?h("div",{class:"note warn s12",style:"margin:0"},"Testing until "+goLive()+". You can delete any entry. Before you go live: ",h("a",{href:"#",onclick:e=>{e.preventDefault();S.tab="setup";render();setTimeout(()=>document.getElementById("clearCard")?.scrollIntoView(),50);}},"clear all test data"),"."):null,basis,h("div",{class:"s12"},kp),notSetCard(),allT,cat,trend,mod,line,emp,ctl,typeof attDashCard==="function"?attDashCard():null,pipe,...cashCards(),tx);
 }
 
 /* ---------- approvals ---------- */

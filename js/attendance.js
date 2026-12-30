@@ -116,13 +116,13 @@ function attMonthPick(){
   return h("select",{class:"mp",style:"margin-left:auto","aria-label":"Month",onchange:async e=>{S.att.month=e.target.value;await CLOUD.loadAtt(S.me.role);render();}},ms.map(m=>h("option",{value:m,text:mLabel(m,true),selected:m===attMonth()})));
 }
 const CODE_COL={P:"var(--ok)",FIX:"var(--bad)",A:"var(--bad)",UL:"var(--warn)"};
-const stick="position:sticky;left:0;background:var(--surface);z-index:1;";
+const stick="position:sticky;inset-inline-start:0;background:var(--surface);z-index:1;";
 function monthCards(){
   const m=attMonth(), now=Date.now(), L=attTeam().map(p=>({p,...attOf(p.id,m,now)})), dn=["Su","Mo","Tu","We","Th","Fr","Sa"], dim=dimOf(m);
   const grid=h("table",{style:"font-size:12px"},h("thead",{},h("tr",{},h("th",{style:stick,text:"Employee"}),[...Array(dim)].map((_,i)=>{const d=m+"-"+String(i+1).padStart(2,"0");return h("th",{style:"text-align:center;padding:6px 3px;min-width:34px"},String(i+1),h("div",{style:"font-weight:500;font-size:10px",text:dn[dowOf(d)]}));}))),
     h("tbody",{},L.map(o=>h("tr",{},h("td",{style:stick+"font-weight:650;min-width:110px",text:o.p.name}),o.days.map(x=>h("td",{style:"text-align:center;padding:6px 3px;cursor:pointer;font-weight:650;color:"+(CODE_COL[x.code]||"var(--mut)"),title:x.d+" "+codeText(x.code),onclick:()=>x.d<=attToday()&&dayModal(o.p,x)},x.code==="FIX"?"!":x.code==="N"?"·":x.code||"",x.hours?h("div",{style:"font-weight:500;font-size:10px;color:"+(x.late?"var(--warn)":"var(--mut)"),text:x.hours.toFixed(1)}):null))))));
   const gw=h("div",{class:"tbl-wrap",onscroll:()=>{S.att.gx=[m,gw.scrollLeft];}},grid); /* open on the latest days, then stay where the admin scrolled */
-  setTimeout(()=>{gw.scrollLeft=S.att.gx&&S.att.gx[0]===m?S.att.gx[1]:m===monthOf(attToday())?(+attToday().slice(8)-5)*34:0;},0);
+  setTimeout(()=>{gw.scrollLeft=S.att.gx&&S.att.gx[0]===m?S.att.gx[1]:m===monthOf(attToday())?(+attToday().slice(8)-5)*34*(document.documentElement.dir==="rtl"?-1:1):0;},0);
   const T=["present","absent","leave","late"], sum=k=>L.reduce((t,o)=>t+(o.t[k]||0),0), cell=(v,b)=>h("td",{class:"num",style:(b?"font-weight:700;":"")+"white-space:nowrap",text:v});
   const line=(name,t,b)=>h("tr",{},h("td",{style:stick+"font-weight:"+(b?700:650)+";min-width:110px"},name),cell(b||t.hasSalary?money(t.salary):"Not set",b),...T.map(k=>cell(t[k],b)),cell(hm(t.hours),b),cell(hm(t.short),b),cell(hm(t.ot),b),cell(money(t.accrued),b),cell(t.ded?"−"+money(t.ded):"–",b),cell(t.otPay?money(t.otPay):"–",b),cell(money(t.earned),true));
   const tot={}; ["salary","present","absent","leave","late","hours","short","ot","accrued","ded","otPay","earned","fix"].forEach(k=>tot[k]=sum(k));

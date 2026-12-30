@@ -120,6 +120,7 @@ function monthPicker(){
 }
 function topControls(){
   const ctl=[]; if(["dash","month"].includes(S.tab)) ctl.push(monthPicker());
+  if(typeof langPicker==="function") ctl.push(langPicker());
   ctl.push(h("button",{class:"iconbtn",title:"Light / dark",onclick:()=>{setTheme(isDark()?"light":"dark");render();}},ic(isDark()?"sun":"moon")));
   return ctl;
 }
@@ -128,7 +129,7 @@ function render(soft){
   if(soft&&main.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
   const nav=document.getElementById("nav"); const keep=soft?[...main.querySelectorAll(".tbl-wrap")].map(x=>x.scrollLeft):[];
   if(S.tab==="dash"||!S.tab) dashPeriod();
-  if(!S.me){ nav.replaceChildren(); document.getElementById("topctl").replaceChildren(); document.getElementById("ttl").textContent="Welcome"; document.getElementById("sub").textContent="";
+  if(!S.me){ nav.replaceChildren(); document.getElementById("topctl").replaceChildren(...(typeof langPicker==="function"?[langPicker()]:[])); document.getElementById("ttl").textContent="Welcome"; document.getElementById("sub").textContent="";
     document.getElementById("who").textContent="–"; document.getElementById("role").textContent=""; document.getElementById("av").textContent="·"; main.replaceChildren(S.cloud?viewCloudLogin():viewOnboard()); return; }
   if(isOffice()&&S.me.pinHash&&!S.unlocked){ nav.replaceChildren(); document.getElementById("topctl").replaceChildren(); document.getElementById("ttl").textContent="Locked"; document.getElementById("sub").textContent=""; main.replaceChildren(viewLock()); return; }
   const tabs=tabsDef(); if(!S.tab||!tabs.some(t=>t.k===S.tab)) S.tab=tabs[0].k;

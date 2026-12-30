@@ -218,6 +218,7 @@ function viewSetup(){
       h("div",{class:"row"},txt("Currency","currency"),txt("VAT rate (0.15 = 15%)","vatRate","number"),txt("Paid-through account name","paidThrough")),
       h("label",{style:"display:flex;gap:8px;align-items:center;color:var(--ink)"},h("input",{type:"checkbox",checked:c.enforceBalance,onchange:e=>{c.enforceBalance=e.target.checked;}}),"Warn when a claim exceeds the employee's balance")),
     h("div",{class:"card"},h("h2",{text:"Categories → default account in your accounting system"}),h("table",{},h("tbody",{},catRows)),h("button",{class:"btn sec sm",style:"margin-top:8px",onclick:()=>{c.categories.push({id:"",name:"",account:""});render();}},"+ Add category")),
+    accountsCard(),
     pasteCard("Paste a list of expense accounts","One per line, like: 5213 Repairs and Maintenance  (account code first, then the name). The code becomes the default account.",c.categories,"c",true),
     h("div",{class:"card"},h("h2",{text:"Projects → business line"}),h("div",{class:"muted",style:"margin-bottom:8px",text:"The dashboard totals both. If the business line is empty, the entry is counted as its own business line."}),h("datalist",{id:"bizlines"},[...new Set(c.models.map(x=>(x.line||"").trim()).filter(Boolean))].map(v=>h("option",{value:v}))),h("table",{},h("tbody",{},modRows)),h("button",{class:"btn sec sm",style:"margin-top:8px",onclick:()=>{c.models.push({id:"",name:""});render();}},"+ Add project")),
     pasteCard("Paste a list of projects / business lines","One per line. To set the business line too, write: Project | Business line",c.models,"m",false),
@@ -235,6 +236,25 @@ function viewSetup(){
   return view;
 }
 
+
+/* ---------- Wafeq accounts: tick the ones to use as expense types ---------- */
+function accountsCard(){
+  const have=()=>new Map(S.cfg.categories.map(c=>[(accOf(c)||[])[0],c]).filter(x=>x[0]));
+  const open=()=>{ const H=have(), pickd=new Set(ACCOUNTS.filter(a=>H.has(a[0])||a[6]).map(a=>a[0])); let q=""; const list=h("div",{style:"max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:12px"}), cnt=h("div",{class:"muted",style:"margin:8px 0"}), err=h("div",{class:"note bad",style:"display:none;margin:10px 0 0"});
+    const draw=()=>{ const t=q.trim().toLowerCase(), top=list.scrollTop, A=ACCOUNTS.filter(a=>!t||a.slice(0,5).some(v=>String(v).toLowerCase().includes(t)));
+      list.replaceChildren(...GROUPS.flatMap(([k,title])=>{const g=A.filter(a=>a[5]===k); if(!g.length) return []; const tick=(a,on)=>{if(H.has(a[0]))return;on?pickd.add(a[0]):pickd.delete(a[0]);};
+        return [h("label",{style:"display:flex;gap:10px;align-items:center;margin:0;padding:10px 12px;background:var(--surface2);border-bottom:1px solid var(--line);cursor:pointer;color:var(--ink);font-weight:700;font-size:13px"},h("input",{type:"checkbox",checked:g.every(a=>pickd.has(a[0])),onchange:e=>{g.forEach(a=>tick(a,e.target.checked));draw();}}),title),
+          ...g.map(a=>h("label",{style:"display:flex;gap:10px;align-items:center;margin:0;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;color:var(--ink)"},h("input",{type:"checkbox",checked:pickd.has(a[0]),disabled:H.has(a[0]),onchange:e=>{tick(a,e.target.checked);draw();}}),h("span",{style:"flex:1"},a[1]),H.has(a[0])?h("span",{class:"muted",text:"already in"}):null,h("span",{class:"xpc",text:a[0]})))];}));
+      list.scrollTop=top; cnt.textContent=[...pickd].filter(c=>!H.has(c)).length+" to add · "+H.size+" already in your list"; };
+    const bg=modal("Expense accounts from Wafeq",[h("div",{class:"muted",text:"Everyday operating expenses are ticked for you. Salaries, bank fees, rent and insurance are not, because they are not paid from petty cash."}),h("input",{type:"search",style:"margin-top:10px",placeholder:"Search by name or code…",oninput:e=>{q=e.target.value;draw();}}),cnt,list,err,
+      h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},h("button",{class:"btn sec",style:"flex:0 0 auto",onclick:()=>bg.remove()},"Cancel"),h("button",{class:"btn",style:"flex:0 0 auto",onclick:async e=>{ e.target.disabled=true;
+        /* accounts already in the list keep their id (so claims stay linked) and take the exact Wafeq code and name */
+        const cur=S.cfg, seen=new Set(), L=cur.categories.map(c=>{const a=accOf(c); if(!a||seen.has(a[0])) return c; seen.add(a[0]); return {...c,name:a[1],account:a[0]+" "+a[1]};});
+        const add=ACCOUNTS.filter(a=>pickd.has(a[0])&&!seen.has(a[0])).map(a=>({id:"w"+a[0],name:a[1],account:a[0]+" "+a[1]}));
+        try{ S.cfg={...cur,categories:[...L,...add]}; await saveCfg(); S.cfgEdit=null; bg.remove(); toast(add.length+" expense accounts added. You now have "+S.cfg.categories.length+". Choose who may use them in Team."); }
+        catch(z){ S.cfg=cur; e.target.disabled=false; err.style.display="block"; err.textContent="Could not save ("+(z.message||z)+")"; } }},"Save"))],{wide:true}); draw(); };
+  return h("div",{class:"card"},h("h2",{},"Expense accounts from Wafeq",h("span",{class:"hint",text:have().size+" of "+ACCOUNTS.length+" in use"})),h("div",{class:"muted",style:"margin-bottom:10px",text:"Add operating expenses with their Wafeq code. The code goes into the month-end export, ready for upload to Wafeq."}),h("button",{class:"btn",onclick:open},"Choose accounts"));
+}
 
 /* ---------- testing period (shared database): go-live date and one-tap clean start ---------- */
 function testCard(){
