@@ -105,7 +105,7 @@ function tabsDef(){
   if(!S.me) return [];
   if(!isOffice()){
     const ret=S.claims.filter(c=>c.status==="returned").length, unsent=unsentClaims().length;
-    return [{g:"Workspace",k:"scan",t:"Scan receipt"},{k:"mine",t:"My expenses",b:ret||unsent||0}].concat(S.cloud?[{k:"eled",t:"My ledger"},{k:"att",t:"Attendance"},{k:"dash",t:"My dashboard"}]:[]);
+    return [{g:"Workspace",k:"scan",t:"Scan receipt"},{k:"mine",t:"My expenses",b:ret||unsent||0}].concat(S.cloud?[{k:"eled",t:"My ledger"},...(S.att.cfg?.emp?.[S.me.empId]?.mode==="off"?[]:[{k:"att",t:"Attendance"}]),{k:"dash",t:"My dashboard"}]:[]);
   }
   const pend=S.claims.filter(c=>c.status==="submitted").length;
   if(S.cloud&&!isAdmin()) return [{g:"Workspace",k:"appr",t:"Approvals",b:pend},{k:"dash",t:"Dashboard"},{k:"att",t:"Attendance"},{k:"scan",t:"New expense"},{k:"mine",t:"My expenses",b:S.claims.filter(c=>c.empId===S.me.empId&&c.status==="returned").length||0},{g:"Finance",k:"rec",t:"Records"},{k:"bal",t:"Deposits"},{k:"eled",t:"Employee ledger"}];

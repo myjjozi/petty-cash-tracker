@@ -87,7 +87,7 @@ function viewAtt(){
   if(A.state!=="ok") return h("div",{class:"card"},h("div",{text:"Could not load attendance."}),h("button",{class:"btn",style:"margin-top:10px",onclick:async()=>{await CLOUD.loadAtt(S.me.role);render();}},"Try again"));
   /* approvers see the whole team, without salaries or corrections; the database enforces the same rule */
   if(isApprover()&&A.ver>=2) return h("div",{},boardCard(),clockCard(),monthCards());
-  return isAdmin()?h("div",{},A.ver>=2?null:setupCard(true),boardCard(),clockCard(),monthCards(),attPayCard(),attSetupCard()):h("div",{style:"max-width:800px"},clockCard(),myMonth());
+  return isAdmin()?h("div",{},A.ver>=2?null:setupCard(true),boardCard(),clockCard(),monthCards(),attShowCard(),attPayCard(),attSetupCard()):h("div",{style:"max-width:800px"},clockCard(),myMonth());
 }
 function setupCard(again){
   const A=S.att; if(!A.sql) fetch("js/attendance.sql").then(r=>r.ok?r.text():"").then(t=>{A.sql=t;if(S.tab==="att")render(true);}).catch(()=>{});
@@ -201,6 +201,15 @@ function pastePayModal(){
   const bg=modal("Paste salaries",[box,err]); step1();
 }
 async function saveAttCfg(patch,msg){const old=S.att.cfg; S.att.cfg={...attCfg(),...patch}; try{await idb.put("att",S.att.cfg);toast(msg||"Saved.");}catch(e){S.att.cfg=old;toast("Could not save ("+(e.message||e)+")",true);}}
+/* admin decides who appears in attendance; a hidden person keeps his saved times and salary */
+function attShowCard(){
+  const L=Object.values(S.roster).filter(p=>p.active!==false).sort((a,b)=>a.name.localeCompare(b.name)), shown=L.filter(p=>attEmp(p.id).mode!=="off").length;
+  const flip=(p,on)=>{const E=attEmp(p.id); return saveAttCfg({emp:{...attCfg().emp,[p.id]:{...E,mode:on?(E.was||"clock"):"off",was:on?"":(E.mode||"clock")}}},p.name+(on?" is now shown in attendance.":" is now hidden from attendance."));};
+  return h("div",{class:"card"},h("h2",{},"Who is in attendance",h("span",{class:"hint",text:shown+" of "+L.length+" shown"})),
+    h("div",{class:"muted",style:"margin-bottom:8px",text:"Untick a person to hide him from the daily board, monthly sheet, salary total and Excel. His Attendance tab disappears too. Saved times are kept."}),
+    L.map(p=>{const on=attEmp(p.id).mode!=="off"; return h("label",{class:"sumrow",style:"align-items:center;margin:0;cursor:pointer;min-height:44px"},h("span",{style:"font-weight:650;color:"+(on?"inherit":"var(--mut)"),text:p.name}),
+      h("span",{style:"display:flex;gap:10px;align-items:center"},h("span",{class:"muted",text:on?"Shown":"Hidden"}),h("input",{type:"checkbox",checked:on,style:"width:22px;height:22px;flex:0 0 auto",onchange:e=>flip(p,e.target.checked)})));}));
+}
 function attPayCard(){
   const L=Object.values(S.roster).filter(p=>p.active!==false).sort((a,b)=>a.name.localeCompare(b.name)), none=L.filter(p=>attEmp(p.id).mode!=="off"&&S.att.pay[p.id]==null).length;
   return h("div",{class:"card"},h("h2",{},"Team salaries",h("span",{class:"hint",text:"only the admin can see these"})),
