@@ -253,8 +253,9 @@ async function attExcel(m,L){
     saveBlob("Attendance_"+m+".xlsx",new Blob([await (await attBook(m,L)).xlsx.writeBuffer()],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
   }catch(e){ toast("Could not make the Excel file ("+(e.message||e)+")",true); }
 }
-async function attBook(m,L){
-  const wb=new ExcelJS.Workbook(), DT="FF03504F",LT="FFEAF1F0",GO="FFB59547",WH="FFFFFFFF",RD="FFC00000",NF='#,##0.00;-#,##0.00;"-"', c=attCfg(), dim=dimOf(m), tag=mLabel(m)+"-"+m.slice(0,4);
+/* the company workbook style, shared by the attendance and fleet files */
+function houseBook(m){
+  const wb=new ExcelJS.Workbook(), DT="FF03504F",LT="FFEAF1F0",GO="FFB59547",WH="FFFFFFFF",RD="FFC00000",NF='#,##0.00;-#,##0.00;"-"', tag=mLabel(m)+"-"+m.slice(0,4);
   const fill=k=>({type:"pattern",pattern:"solid",fgColor:{argb:k}}), font=(k,b,z)=>({name:"Calibri",size:z||12,bold:!!b,color:{argb:k}}), hair={style:"hair",color:{argb:DT}}, xd=s=>new Date(s+"T00:00:00Z"), CL=n=>{let s="";while(n>0){s=String.fromCharCode(65+(n-1)%26)+s;n=Math.floor((n-1)/26);}return s;};
   function sheet(name,sub,cols,data,boxes){
     const ws=wb.addWorksheet(name,{views:[{showGridLines:false,zoomScale:70,state:"frozen",ySplit:15,xSplit:3}],pageSetup:{paperSize:9,orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:"15:15"}}), n=cols.length, last=15+Math.max(1,data.length);
@@ -268,6 +269,10 @@ async function attBook(m,L){
     data.forEach((r,ri)=>{ws.getRow(16+ri).height=15.75;r.forEach((v,i)=>{const x=ws.getCell(16+ri,i+1),k=cols[i];x.value=v;x.font=font(k.red&&v&&(v.result===undefined?v:v.result)?RD:DT,k.key);x.alignment={horizontal:k.mid?"center":"left",vertical:"middle"};x.border={top:hair,bottom:hair};if(k.fmt)x.numFmt=k.fmt;if(k.key)x.fill=fill(LT);if(k.code&&(v==="A"||v==="FIX"))x.font=font(RD,true);});});
     ws.autoFilter={from:{row:15,column:1},to:{row:last,column:n}}; ws.pageSetup.printArea=`A1:${CL(n)}${last}`; return ws;
   }
+  return {wb,sheet,CL,xd,NF,tag};
+}
+async function attBook(m,L){
+  const {wb,sheet,CL,xd,NF,tag}=houseBook(m), c=attCfg(), dim=dimOf(m);
   const T=(k)=>r2(L.reduce((t,o)=>t+(o.t[k]||0),0)), days=[...Array(dim)].map((_,i)=>i+1), A=CL(4), Z=CL(3+dim), cnt=(r,ks,res)=>({formula:ks.map(k=>`COUNTIF(${A}${r}:${Z}${r},"${k}")`).join("+"),result:res}), codeN=(o,ks)=>o.days.filter(x=>ks.includes(x.code)).length;
   const sName="Salary "+tag;
   if(isAdmin()) sheet(sName,"SALARY EARNED BY ATTENDANCE",[{h:"No.",w:6},{h:"Code",w:13},{h:"Employee",w:34},{h:"Monthly Salary",w:16,fmt:NF,sum:1},{h:"Hours a Day",w:10,fmt:NF},{h:"Days Paid",w:10,fmt:NF},{h:"Missed Days",w:10,fmt:NF,sum:1},{h:"Hours Worked",w:12,fmt:NF,sum:1},{h:"Overtime Hours",w:12,fmt:NF,sum:1},{h:"Salary to Date",w:16,fmt:NF,sum:1},{h:"Deduction",w:14,fmt:NF,sum:1,red:1},{h:"Overtime Pay",w:14,fmt:NF,sum:1},{h:"Earned to Date",w:17,fmt:NF,sum:1,key:1}],

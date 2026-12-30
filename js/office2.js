@@ -135,7 +135,7 @@ function viewMonth(){
 async function setClosed(m,v){const p={id:m,closed:v,by:S.me.name,at:nowIso()};S.periods[m]=p;await idb.put("periods",p);await logAct(v?"closed month":"re-opened month",{date:m},"");toast(v?"Month closed.":"Month re-opened.");}
 
 /* ---------- activity ---------- */
-const ACT_LABEL={submitted:"Submitted",resubmitted:"Resubmitted",withdrawn:"Withdrew",approved:"Approved",returned:"Returned",rejected:"Rejected",received:"Received file","received again":"Received correction",posted:"Posted",unposted:"Undid posting",deleted:"Deleted",deposit:"Recorded deposit","deposit edited":"Edited deposit","closed month":"Closed month","re-opened month":"Re-opened month","duplicate blocked":"Duplicate blocked","attendance edited":"Corrected attendance","go-live date":"Set go-live date"};
+const ACT_LABEL={submitted:"Submitted",resubmitted:"Resubmitted",withdrawn:"Withdrew",approved:"Approved",returned:"Returned",rejected:"Rejected",received:"Received file","received again":"Received correction",posted:"Posted",unposted:"Undid posting",deleted:"Deleted",deposit:"Recorded deposit","deposit edited":"Edited deposit","closed month":"Closed month","re-opened month":"Re-opened month","duplicate blocked":"Duplicate blocked","attendance edited":"Corrected attendance","go-live date":"Set go-live date","fleet edited":"Changed fleet entry","fleet deleted":"Deleted fleet entry"};
 function viewAct(){
   const A=S.act; const who=[...new Set(S.activity.map(a=>a.by))].sort();
   const rows=S.activity.filter(a=>(!A.who||a.by===A.who)&&(A.action==="all"||a.action===A.action)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));

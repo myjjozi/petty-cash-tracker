@@ -100,16 +100,17 @@ const TITLES={scan:["New expense","Scan a receipt – the details are filled in 
   appr:["Approvals","Receive claims, then approve, return or reject"],rec:["Records & receipts","Every expense on file, receipts, serial numbers, exports"],
   month:["Month-end","Check, export for your accounting system and close the period"],dash:["Dashboard","Spend, controls and approvals at a glance"],
   act:["Activity","Who did what, and when"],team:["Team","Employees and the files you send them"],eled:["Employee ledger","Every deposit and expense of one employee, with running balance"],
-  att:["Attendance","Clock in and out, daily sheet and hours"],bal:["Deposits & balances","Record transfers to employees and see what each one holds"],setup:["Setup","Company, categories, backup and security"]};
+  att:["Attendance","Clock in and out, daily sheet and hours"],fleet:["Fleet","Vehicles, drivers, daily log, fuel and costs"],bal:["Deposits & balances","Record transfers to employees and see what each one holds"],setup:["Setup","Company, categories, backup and security"]};
+const fleetTab=()=>typeof fleetSee==="function"&&fleetSee()?[{k:"fleet",t:"Fleet"}]:[];
 function tabsDef(){
   if(!S.me) return [];
   if(!isOffice()){
     const ret=S.claims.filter(c=>c.status==="returned").length, unsent=unsentClaims().length;
-    return [{g:"Workspace",k:"scan",t:"Scan receipt"},{k:"mine",t:"My expenses",b:ret||unsent||0}].concat(S.cloud?[{k:"eled",t:"My ledger"},...(S.att.cfg?.emp?.[S.me.empId]?.mode==="off"?[]:[{k:"att",t:"Attendance"}]),{k:"dash",t:"My dashboard"}]:[]);
+    return [{g:"Workspace",k:"scan",t:"Scan receipt"},{k:"mine",t:"My expenses",b:ret||unsent||0}].concat(S.cloud?[{k:"eled",t:"My ledger"},...(S.att.cfg?.emp?.[S.me.empId]?.mode==="off"?[]:[{k:"att",t:"Attendance"}]),{k:"dash",t:"My dashboard"},...fleetTab()]:[]);
   }
   const pend=S.claims.filter(c=>c.status==="submitted").length;
-  if(S.cloud&&!isAdmin()) return [{g:"Workspace",k:"appr",t:"Approvals",b:pend},{k:"dash",t:"Dashboard"},{k:"att",t:"Attendance"},{k:"scan",t:"New expense"},{k:"mine",t:"My expenses",b:S.claims.filter(c=>c.empId===S.me.empId&&c.status==="returned").length||0},{g:"Finance",k:"rec",t:"Records"},{k:"bal",t:"Deposits"},{k:"eled",t:"Employee ledger"}];
-  return [{g:"Workspace",k:"dash",t:"Dashboard"},...(S.cloud?[{k:"att",t:"Attendance"}]:[]),{k:"appr",t:"Approvals",b:pend},{k:"scan",t:"New expense"},
+  if(S.cloud&&!isAdmin()) return [{g:"Workspace",k:"appr",t:"Approvals",b:pend},{k:"dash",t:"Dashboard"},{k:"att",t:"Attendance"},...fleetTab(),{k:"scan",t:"New expense"},{k:"mine",t:"My expenses",b:S.claims.filter(c=>c.empId===S.me.empId&&c.status==="returned").length||0},{g:"Finance",k:"rec",t:"Records"},{k:"bal",t:"Deposits"},{k:"eled",t:"Employee ledger"}];
+  return [{g:"Workspace",k:"dash",t:"Dashboard"},...(S.cloud?[{k:"att",t:"Attendance"}]:[]),...fleetTab(),{k:"appr",t:"Approvals",b:pend},{k:"scan",t:"New expense"},
     {g:"Finance",k:"rec",t:"Records"},{k:"bal",t:"Deposits"},{k:"eled",t:"Employee ledger"},{k:"month",t:"Month-end"},{k:"act",t:"Activity"},
     {g:"Admin",k:"team",t:"Team"},{k:"setup",t:"Setup"}];
 }
@@ -143,7 +144,7 @@ function render(soft){
   document.getElementById("sub").textContent=["dash","month"].includes(S.tab)?(S.tab==="dash"&&S.dash.allm?"All months":mLabel(S.month,true))+" · "+(S.cfg?.company||""):T[1];
   document.getElementById("topctl").replaceChildren(...topControls());
   document.getElementById("who").textContent=S.me.name||"–"; document.getElementById("role").textContent=S.cloud?({admin:"Admin",approver:"Approver",employee:"Employee"}[S.me.role]||""):(isOffice()?"Office / approver":"Employee"); cloudChrome(); document.getElementById("av").textContent=initials(S.me.name);
-  const v={scan:viewScan,mine:viewMine,appr:viewAppr,month:viewMonth,dash:viewDash,bal:viewBal,setup:viewSetup,rec:viewRec,act:viewAct,team:viewTeam,eled:viewLedger,att:typeof viewAtt==="function"?viewAtt:()=>h("div",{class:"note bad"},"js/attendance.js is missing. Upload it to the js folder, then reload.")}[S.tab];
+  const v={scan:viewScan,mine:viewMine,appr:viewAppr,month:viewMonth,dash:viewDash,bal:viewBal,setup:viewSetup,rec:viewRec,act:viewAct,team:viewTeam,eled:viewLedger,fleet:typeof viewFleet==="function"?viewFleet:null,att:typeof viewAtt==="function"?viewAtt:()=>h("div",{class:"note bad"},"js/attendance.js is missing. Upload it to the js folder, then reload.")}[S.tab];
   const kids=[];
   if(S.volatile) kids.push(h("div",{class:"note bad"},"This browser window cannot save data (private mode?). Everything will be lost when you close it. Open the app in a normal window."));
   if(S.msg) kids.push(h("div",{class:"note"+(S.msg.bad?" bad":"")},S.msg.t));

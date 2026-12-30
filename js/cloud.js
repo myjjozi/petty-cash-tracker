@@ -68,7 +68,7 @@ const CLOUD={
   },
   async logout(){
     clearInterval(this.timer); await this.sb.auth.signOut().catch(()=>{});
-    try{localStorage.removeItem("pct-pins");}catch(e){} S.invite=null;S.bulkRes=null;S._stash=0;S.me=null;S.claims=[];S.advances=[];S.roster={};S.activity=[];S.audit=[];S.periods={};S.limits={};S.att={rows:[],pay:{},cfg:null,state:"load",month:"",sql:""};S.dash={cat:null,model:null,line:null,emp:null,flag:null,basis:"all",allm:null};S.tab="";S.draft=null;this.sig="";this._bc={};render();
+    try{localStorage.removeItem("pct-pins");}catch(e){} S.invite=null;S.bulkRes=null;S._stash=0;S.me=null;S.claims=[];S.advances=[];S.roster={};S.activity=[];S.audit=[];S.periods={};S.limits={};S.att={rows:[],pay:{},cfg:null,state:"load",month:"",sql:""};if(S.fleet)S.fleet={rows:[],state:"load",people:[],view:"day",d:"",from:"",rev:"",sql:"",cfg:{}};S.dash={cat:null,model:null,line:null,emp:null,flag:null,basis:"all",allm:null};S.tab="";S.draft=null;this.sig="";this._bc={};render();
   },
   async changePin(code,oldPin,newPin){
     const {error:e1}=await this.sb.auth.signInWithPassword({email:this.emailFor(code),password:this.pw(code,oldPin)});
@@ -88,14 +88,14 @@ const CLOUD={
       this.fetchAll("activity","id,data","at").then(a=>a.slice(0,1500)),this.fetchAll("audit","id,data","at").then(a=>a.slice(0,1500))]);
     const roster={}; st.forEach(r=>roster[r.id]=this.staffOf(r));
     const mine=st.find(r=>r.user_id===this.uid&&r.active!==false);
-    let cfg=null,periods={},limits={},attCfg=null,attVer=1; se.forEach(r=>{ if(r.id==="cfg") cfg=r.data; else if(r.id==="limits") limits=r.data||{}; else if(r.id==="att") attCfg=r.data; else if(r.id==="att_ver") attVer=+(r.data&&r.data.v)||1; else if(r.id.startsWith("period:")){const m=r.id.slice(7);periods[m]={...r.data,id:m};} });
-    S.roster=roster; S.claims=cl.map(r=>r.data); S.advances=ad.map(r=>r.data); S.activity=ac.map(r=>r.data).reverse(); S.audit=au.map(r=>r.data).reverse(); S.periods=periods; S.limits=limits; S.att.cfg=attCfg; S.att.ver=attVer;
+    let cfg=null,periods={},limits={},attCfg=null,attVer=1,fleetCfg={}; se.forEach(r=>{ if(r.id==="cfg") cfg=r.data; else if(r.id==="limits") limits=r.data||{}; else if(r.id==="att") attCfg=r.data; else if(r.id==="fleet") fleetCfg=r.data||{}; else if(r.id==="att_ver") attVer=+(r.data&&r.data.v)||1; else if(r.id.startsWith("period:")){const m=r.id.slice(7);periods[m]={...r.data,id:m};} });
+    S.roster=roster; S.claims=cl.map(r=>r.data); S.advances=ad.map(r=>r.data); S.activity=ac.map(r=>r.data).reverse(); S.audit=au.map(r=>r.data).reverse(); S.periods=periods; S.limits=limits; S.att.cfg=attCfg; S.att.ver=attVer; if(S.fleet) S.fleet.cfg=fleetCfg;
     S.cfg=cfg||S.cfg||defaultCfg();
     if(mine){
       const role=mine.role==="admin"?"admin":mine.is_approver?"approver":"employee";
       S.me={id:"me",cloud:true,mode:role==="employee"?"employee":"office",role,empId:mine.id,name:mine.name,code:mine.code};
       if(role==="admin"&&!cfg) await this.put("meta",S.cfg).catch(()=>{});
-      await this.loadAtt(role);
+      await this.loadAtt(role); if(typeof loadFleet==="function") await loadFleet(!!first);
     }else S.me=null;
     return mine;
   },
@@ -111,7 +111,7 @@ const CLOUD={
   },
   signature(){
     const t=[S.claims.map(c=>c.id+"|"+c.status+"|"+(c.updatedAt||"")).join(),S.advances.map(a=>a.id+"|"+a.amount+"|"+(a.editedAt||"")).join(),
-      Object.values(S.roster).map(r=>[r.id,r.name,r.isApprover,r.active,r.phone,r.position].join("|")).join(),JSON.stringify(S.cfg),JSON.stringify(S.limits||{}),Object.keys(S.periods).map(m=>m+S.periods[m].closed).join(),S.activity.length,S.audit.length,S.att.state,JSON.stringify([S.att.rows,S.att.pay,S.att.cfg,S.att.ver])].join("#");
+      Object.values(S.roster).map(r=>[r.id,r.name,r.isApprover,r.active,r.phone,r.position].join("|")).join(),JSON.stringify(S.cfg),JSON.stringify(S.limits||{}),Object.keys(S.periods).map(m=>m+S.periods[m].closed).join(),S.activity.length,S.audit.length,S.att.state,JSON.stringify([S.att.rows,S.att.pay,S.att.cfg,S.att.ver]),S.fleet?S.fleet.state+S.fleet.rev+JSON.stringify(S.fleet.cfg):""].join("#");
     let x=0; for(let i=0;i<t.length;i++) x=(x*31+t.charCodeAt(i))|0; return x+":"+t.length;
   },
   async refresh(){
